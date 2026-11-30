@@ -82,6 +82,35 @@ Console.WriteLine($"当前环境: {Environment.GetEnvironmentVariable("ASPNETCOR
 // Add service defaults & Aspire components.
 builder.AddServiceDefaults();
 
+// ── D4 = C（2026-11-30）：显式 Data:Root 数据根，彻底去掉 ../.. 上溯 ──────────
+// 方案见《（已评审）CJPlug统一默认生成目录与废弃Publish布局方案》§10。
+// ⚠ 顺序：必须在 AddServiceDefaults()（它可能加载服务专属配置）之后、所有模块 DI 注册之前。
+// ⚠ 面向用户的数据路径必须显式决策：代码不自动指向 02.Publish、不搬库、不 checkpoint。
+//   Data:Root 未配置时回落 AppContext.BaseDirectory（产物目录）；要复用现场旧库，
+//   由部署方显式配置 Data:Root 或注入环境变量 Data__Root。
+// ① 把合并后的 Data:Root 交给静态解析器（供 DbConnectionString 这条读文件的链使用）；
+// ② 用内存配置覆盖全部 SQLite 连接串，把裸文件名重定位为绝对路径，使走 IConfiguration
+//    的消费者（Elsa / 三员 / AuditDbContext / CJCore Data 底座）看到同一个库。
+var dataRootRaw = configuration["Data:Root"];
+CJ.Plug.Models.DbContexts.PlugDataRoot.Set(dataRootRaw);
+var dataRootResolved = CJ.Plug.Models.DbContexts.PlugDataRoot.Resolve();
+var dataRootOverrides = new Dictionary<string, string?> { ["Data:Root"] = dataRootResolved };
+// 仅当原值存在时才覆盖：键缺失时写入空串会改变 CJCore 侧 GetConnectionString 的 null 回退语义。
+foreach (var key in new[]
+{
+    "ConnectionStrings:Sqlite",
+    "ConnectionStrings:PlugDb",
+    "ConnectionStrings:ElsaDb",
+    "DatabaseConfig:ConnectionString",
+})
+{
+    var raw = configuration[key];
+    if (!string.IsNullOrWhiteSpace(raw))
+        dataRootOverrides[key] = CJ.Plug.Models.DbContexts.PlugDataRoot.Relocate(raw);
+}
+configuration.AddInMemoryCollection(dataRootOverrides);
+Console.WriteLine($"[DataRoot] 数据根={dataRootResolved}（D4=C；来源={(string.IsNullOrWhiteSpace(dataRootRaw) ? "默认 AppContext.BaseDirectory" : "显式 Data:Root")}）");
+
 // ===== 端口 = 架构契约（不再写进 appsettings）=====
 // 2026-10-29 Phase 5：合并后本进程同时服务主 API / 调度 Hub / Elsa 引擎 / MCP 面。
 //   ⚠ 为什么从配置里删掉 Kestrel 段：所有服务共享同一个输出目录，目录里的 appsettings.json 属于

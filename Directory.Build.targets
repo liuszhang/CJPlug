@@ -15,6 +15,15 @@
     此文件注册 AppDomain.AssemblyResolve 事件，从共享目录直接加载 DLL。
     对所有共享输出目录的服务项目生效（Services）。
   -->
+  <!--
+    2026-11-30（D3=B 统一默认生成目录）：8 个服务/工具项目的 BaseOutputPath 已全部移除，
+    各项目回归 SDK 默认 bin/<Cfg>/<tfm>/ 独立输出 ⇒ 下面这个 ItemGroup 的条件恒为 false，
+    SharedAssemblyResolve.cs 不再注入。这正是预期（不再有跨目录程序集解析需求）；
+    文件本身保留，未来若重新引入共享输出目录，条件会自动恢复生效，无需改此处。
+    另：下方 4 个 CopyAppSettings / CopySharedRootAppSettings(*OnPublish) Target 用的是
+    $(OutputPath) / $(PublishDir)，均由 SDK 提供默认值，删除自定义覆盖后落点自动跟随默认 bin，
+    无需改动（已于 2026-11-30 复核）。
+  -->
   <ItemGroup Condition="'$(BaseOutputPath)' != '' And $(BaseOutputPath.Contains('Services')) And Exists('$(MSBuildThisFileDirectory)SharedAssemblyResolve.cs')">
     <Compile Include="$(MSBuildThisFileDirectory)SharedAssemblyResolve.cs"
              Link="SharedAssemblyResolve.cs" />
@@ -104,21 +113,15 @@
   </Target>
 
   <!--
-    共享输出目录 - NuGet DLL 版本冲突防护：
-    OllamaSharp.ModelContextProtocol 传递依赖 ModelContextProtocol.Core 0.2.0.0，
-    而 McpServer 的 ModelContextProtocol.AspNetCore 1.4.0 需要 Core 1.4.0.0。
-    多服务共享同一输出目录时，后构建的项目可能用旧版覆盖新版。
-    此 Target 阻止非 McpServer 项目复制 ModelContextProtocol.* DLL，
-    由 McpServer 独占复制正确版本到共享目录。
+    2026-11-30（D1 = B）：原 ExcludeModelContextProtocolFromCopy Target 已整段删除。
+    它于 2026-06-27 为「多服务共享输出目录 + McpServer 独立进程(3001) 独占复制 +
+    旧包 Core 0.2.0.0 / AspNetCore 1.4.0 防覆盖」而加；P9(10/30) 后 MCP 面并入唯一宿主
+    CJPlug.Server(5066)、CJ.Plug.McpServer 降级类库、CPM 把 ModelContextProtocol* 统一钉 2.2.0，
+    三个前提全部失效 ⇒ 该 Target 反把宿主运行必需的 ModelContextProtocol*.dll 从
+    ReferenceCopyLocalPaths 剔除，2026-11-30 启动即 FileNotFoundException(Core 2.2.0.0)。
+    现由各引用项目正常复制 2.2.0 三件套；若未来回退多进程共享输出且混入非 2.2.0 包，
+    须重新评估版本冲突防护，不要照抄旧 Target。
   -->
-  <Target Name="ExcludeModelContextProtocolFromCopy"
-          AfterTargets="ResolveReferences"
-          Condition="'$(MSBuildProjectName)' != 'CJ.Plug.McpServer'">
-    <ItemGroup>
-      <ReferenceCopyLocalPaths Remove="@(ReferenceCopyLocalPaths)"
-                               Condition="$([System.String]::Copy('%(Filename)').StartsWith('ModelContextProtocol'))" />
-    </ItemGroup>
-  </Target>
 
   <!--
     IL Trimming 保护（当前未启用，配合 Directory.Build.props 中 trimming 设置使用）：

@@ -2,6 +2,9 @@
 @inject IJSRuntime JsRuntime
 @inject ISnackbar Snackbar
 
+@* ⚠ ComponentBase 不实现 IDisposable：不声明这一行，Dispose() 里的 DotNetObjectReference 释放不会执行。 *@
+@implements IDisposable
+
 @* 隐藏的文件夹选择器 — 使用 webkitdirectory 实现直接选择文件夹 *@
 <input class="d-none" type="file" id="@_inputId" name="file" webkitdirectory />
 

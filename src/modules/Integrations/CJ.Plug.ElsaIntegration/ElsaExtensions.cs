@@ -39,8 +39,11 @@ public static class ElsaExtensions
     private static IServiceCollection ConfigElsaServices(this IServiceCollection services, IConfiguration? configuration = null)
     {
         // 优先从 IConfiguration 读取（与 ApiServer 一致），失败时回退到文件扫描
-        var elsaConnectionString = TryReadFromConfiguration(configuration, "ConnectionStrings:ElsaDb")
-                                   ?? ReadElsaConnectionString();
+        // D4=C（2026-11-30）：裸文件名 / 相对串统一由 PlugDataRoot 重定位到 Data:Root 数据根。
+        // 宿主形态下 Program.cs 已用内存配置把 ElsaDb 覆盖成绝对路径，此处 Relocate 对绝对路径
+        // 幂等；独立进程形态（无宿主注入）也能靠环境变量 Data__Root / AppContext.BaseDirectory 兜住。
+        var elsaConnectionString = CJ.Plug.Models.DbContexts.PlugDataRoot.Relocate(
+            TryReadFromConfiguration(configuration, "ConnectionStrings:ElsaDb") ?? ReadElsaConnectionString());
         var elsaDbType = TryReadFromConfiguration(configuration, "DatabaseConfig:DbType")
                          ?? ReadElsaDbType();
 
@@ -162,24 +165,21 @@ public static class ElsaExtensions
 
     private static string? FindElsaApiServerConfigPath()
     {
-        var dir = Path.GetFullPath(AppDomain.CurrentDomain.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+        // D4=C / D3=B（2026-11-30）：统一默认 bin 形态，配置文件唯一真源 = BaseDirectory/appsettings.json。
+        // 旧的「必须同时存在 src + 02.Publish 才认仓库根」判据与 02.Publish/{Debug|Release} 候选
+        // 全部退役（默认 bin 形态下永远不命中，只会静默回落到硬编码默认连接串）。
+        // 保留「上溯找 src 源码目录」作为 VS 调试兜底。
+        var baseDir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var localPath = Path.Combine(baseDir, "appsettings.json");
+        if (File.Exists(localPath)) return localPath;
+
+        var dir = Path.GetFullPath(baseDir);
         while (dir != null)
         {
-            if (Directory.Exists(Path.Combine(dir, "src")) &&
-                Directory.Exists(Path.Combine(dir, "02.Publish")))
+            if (Directory.Exists(Path.Combine(dir, "src")))
             {
-                // 优先 src 源码目录（VS 调试时 builder.Configuration 从此读取）
                 var srcPath = Path.Combine(dir, "src", "PlugApiServer", "CJ.Plug.ElsaApiServer", "appsettings.json");
                 if (File.Exists(srcPath)) return srcPath;
-
-                // 回退到 02.Publish 构建输出目录（Debug/Release 自动适配）
-                var debugPath = Path.Combine(dir, "02.Publish", "CJ.Plug.ElsaApiServer", "Debug", "net10.0", "appsettings.json");
-                if (File.Exists(debugPath)) return debugPath;
-
-                var releasePath = Path.Combine(dir, "02.Publish", "CJ.Plug.ElsaApiServer", "Release", "net10.0", "appsettings.json");
-                if (File.Exists(releasePath)) return releasePath;
-
-                return null;
             }
             var parent = Path.GetDirectoryName(dir);
             if (parent == dir) break;
@@ -204,7 +204,7 @@ public static class ElsaExtensions
             if (configPath == null || !File.Exists(configPath))
             {
                 Console.WriteLine("[ElsaExtensions] Config file not found, using default SQLite connection string");
-                return "Data Source=../../main-elsa.db;Cache=Shared;";
+                return "Data Source=main-elsa.db;Cache=Shared;";
             }
 
             var json = File.ReadAllText(configPath);
@@ -227,7 +227,7 @@ public static class ElsaExtensions
             Console.WriteLine($"[ElsaExtensions] ReadElsaConnectionString failed: {ex.Message}");
         }
 
-        return "Data Source=../../main-elsa.db;Cache=Shared;";
+        return "Data Source=main-elsa.db;Cache=Shared;";
     }
 
     private static string ReadElsaDbType()

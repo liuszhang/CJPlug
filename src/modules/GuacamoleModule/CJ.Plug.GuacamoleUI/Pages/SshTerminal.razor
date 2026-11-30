@@ -1,6 +1,9 @@
-﻿@page "/remote/ssh/{StationIp}"
+@page "/remote/ssh/{StationIp}"
 @* P5.5：可直连操作工位机桌面/终端，按模块键收口 *@
 @attribute [CJCore.Framework.Abstractions.ModuleAccess("plug-guacamole", "*")]
+
+@* ⚠ ComponentBase 不实现 IAsyncDisposable：不声明这一行，DisposeAsync()（关连接）永远不会被调用。 *@
+@implements IAsyncDisposable
 
 @using Microsoft.AspNetCore.Components.Web
 @using MudBlazor

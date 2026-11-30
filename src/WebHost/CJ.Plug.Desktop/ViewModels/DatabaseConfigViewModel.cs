@@ -51,7 +51,7 @@ public partial class DatabaseConfigViewModel : ObservableObject
     private string _elsaDbType = "SQLite";
 
     [ObservableProperty]
-    private string _elsaConnectionString = "Data Source=../../main-elsa.db;Cache=Shared;";
+    private string _elsaConnectionString = "Data Source=main-elsa.db;Cache=Shared;";
 
     [ObservableProperty]
     private string _elsaServer = "";
@@ -197,7 +197,7 @@ public partial class DatabaseConfigViewModel : ObservableObject
                 if (root.TryGetProperty("DatabaseConfig", out var dbConfig))
                 {
                     ElsaDbType = GetString(dbConfig, "DbType", "SQLite");
-                    ElsaConnectionString = GetString(dbConfig, "ConnectionString", "Data Source=../../main-elsa.db;Cache=Shared;");
+                    ElsaConnectionString = GetString(dbConfig, "ConnectionString", "Data Source=main-elsa.db;Cache=Shared;");
                     ElsaServer = GetString(dbConfig, "Server", "");
                     ElsaPort = GetString(dbConfig, "Port", "");
                     ElsaDatabase = GetString(dbConfig, "Database", "");
@@ -471,7 +471,7 @@ public partial class DatabaseConfigViewModel : ObservableObject
     private void RestoreElsaDefaults()
     {
         ElsaDbType = "SQLite";
-        ElsaConnectionString = "Data Source=../../main-elsa.db;Cache=Shared;";
+        ElsaConnectionString = "Data Source=main-elsa.db;Cache=Shared;";
         ElsaServer = "";
         ElsaPort = "";
         ElsaDatabase = "";
@@ -552,7 +552,7 @@ public partial class DatabaseConfigViewModel : ObservableObject
         }
         else
         {
-            ElsaConnectionString = "Data Source=../../main-elsa.db;Cache=Shared;";
+            ElsaConnectionString = "Data Source=main-elsa.db;Cache=Shared;";
         }
     }
 

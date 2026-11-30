@@ -4,7 +4,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <BaseOutputPath>..\..\..\02.Publish\Services</BaseOutputPath>
+    <!-- 2026-11-30（D3=B）：BaseOutputPath 已移除，回归 SDK 默认 bin/<Cfg>/<tfm>/ -->
     <!-- P9.1（2026-10-30，D2 = B）：降级为类库，不再产出 exe（旧的独立进程形态是 3001 端口）。
          现在 MCP 面由 CJPlug.Server 经 MapMcp("/mcp") 挂在 **5066** 上，路径由根路径 "/" 改为 "/mcp"。
          Tools/ 与 Services/ 下的源码全部保留并被宿主引用；

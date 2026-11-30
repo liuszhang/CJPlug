@@ -9,7 +9,7 @@
     <AssemblyName>CJ.Plug.ExecuteApp</AssemblyName>
     <RootNamespace>CJ.Plug.ExecuteApp</RootNamespace>
     <ApplicationIcon />
-    <BaseOutputPath>..\..\..\..\02.Publish\Services</BaseOutputPath>
+    <!-- 2026-11-30（D3=B）：BaseOutputPath 已移除，回归 SDK 默认 bin/<Cfg>/<tfm>/ -->
   </PropertyGroup>
 
   <ItemGroup>

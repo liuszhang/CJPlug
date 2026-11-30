@@ -5,7 +5,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>CJ.Plug.StationApiService</RootNamespace>
-    <BaseOutputPath>..\..\..\02.Publish\Services</BaseOutputPath>
+    <!-- 2026-11-30（D3=B）：BaseOutputPath 已移除，回归 SDK 默认 bin/<Cfg>/<tfm>/ -->
   </PropertyGroup>
 
   <ItemGroup>

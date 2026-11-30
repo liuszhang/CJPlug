@@ -1,6 +1,9 @@
 <Project>
-  <PropertyGroup>
-    <!-- 统一发布输出到 02.Publish\Services\ -->
-    <PublishDir>$(MSBuildThisFileDirectory)..\02.Publish\Services\</PublishDir>
-  </PropertyGroup>
+  <!--
+    2026-11-30（统一默认生成目录，D3=B）：原「统一发布输出」PublishDir 覆盖已移除。
+    SDK 默认行为生效：dotnet publish 落到各项目 bin/<Cfg>/<tfm>/publish/。
+    共享发布目录形态已退役；CJPlug/Directory.Build.targets 里依赖 $(PublishDir) 的两个
+    *OnPublish Target 仍可正常工作（SDK 会提供默认 PublishDir 值）。
+    本文件保留为空壳，避免目录级 props 链出现空档。
+  -->
 </Project>

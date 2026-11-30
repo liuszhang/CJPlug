@@ -3,6 +3,9 @@
 @using MudBlazor
 @inject IJSRuntime JsRuntime
 
+@* ⚠ ComponentBase 不实现 IDisposable：不声明这一行，Dispose() 里的 DotNetObjectReference 释放不会执行。 *@
+@implements IDisposable
+
 <input class="d-none" type="file" id="@_inputId" name="file" webkitdirectory @attributes="AdditionalAttributes" />
 
 <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.CreateNewFolder" Size="Size.Small"

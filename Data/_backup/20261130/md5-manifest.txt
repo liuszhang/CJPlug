@@ -1,0 +1,13 @@
+# CJPlug 数据恢复备份清单（D6=A）
+# 生成时间: 2026-11-30 19:23:44
+# 源目录: D:\Pro\CJ.Plug.Github\CJPlug\02.Publish\Services
+# 真源目录: D:\Pro\CJ.Plug.Github\CJPlug\Data
+# 回退方法: 停止服务后，用本目录同名文件覆盖 D:\Pro\CJ.Plug.Github\CJPlug\Data 下同名文件
+
+DD2E6AFFE2408B49C1DFD2202E63C40B  main.db
+FE89E42CAC035404E1613C0E1698F3FD  main.db-wal
+5E770F1E3DAE810DDE20AC493832A502  main.db-shm
+4119A72D214989791650DEE5B06875AD  main-elsa.db
+9A1B0D809C281FF44BA5E785E5651671  main-elsa.db-wal
+F1E3528A914276DA5D1DC7708E270608  main-elsa.db-shm
+D2502944805E1609D912822B42BD0559  main_audit.db

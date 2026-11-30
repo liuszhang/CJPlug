@@ -4,7 +4,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <BaseOutputPath>..\..\..\02.Publish\Services</BaseOutputPath>
+    <!-- 2026-11-30（D3=B）：BaseOutputPath 已移除，回归 SDK 默认 bin/<Cfg>/<tfm>/ -->
     <!-- P9.1（2026-10-30，D2 = B「回退形态一次全删」）：本项目降级为**类库**，不再产出 exe。
          唯一宿主是 CJPlug.Server（5066），调度面由它经 AddDispatchApiService() /
          MapDispatchServiceEndpoints() 挂载。本项目源码（MainHub / DispatcherApi /

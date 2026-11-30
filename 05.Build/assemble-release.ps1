@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    CJPlug 组件载荷组装（《（进行中）CJPlug打包按CJOntology口径重设计方案-20261031》§5.1）。
+    CJPlug 组件载荷组装（《（已评审）CJPlug统一默认生成目录与废弃Publish布局方案-20261130》§12~§14；原 10-31 方案 §5.1 的组件根 PlugConfig 树形已被本方案覆盖）。
 
 .DESCRIPTION
     口径对照 CJOntology：**每个组件一棵载荷树，全部由显式 `dotnet publish -o` 产出**。
@@ -11,35 +11,35 @@
     产出（均相对 CJPlug 根）：
 
         -Component cjplug
-            05.Release\cjplug\                                  → 组件安装根 = %ProgramFiles%\CJ\CJPlug
+            06.Staging\cjplug\                                  → 组件安装根 = %ProgramFiles%\CJ\CJPlug
               Services\<Cfg>\net10.0\        ← publish CJ.Plug.StationApiServer（先：专属配置由发布侧 target 生成）
               Services\<Cfg>\net10.0\        ← publish CJPlug.Server（后：appsettings.json 由宿主胜出）
               Services\<Cfg>\net10.0-windows\ ← publish CJ.Plug.ExecuteApp
-              PlugConfig\                    ← 02.Publish\PlugConfig（源码目录，随包维护）
+              Services\<Cfg>\net10.0\PlugConfig\  ← CJPlug\PlugConfig（D5.1=A 权威真源；D5.2=A 落点 = BaseDirectory/PlugConfig）
 
         -Component cjplug-orchestrator
-            05.Release\cjplug-orchestrator\                     → 安装根同上（与 cjplug 共根，运行期契约要求）
+            06.Staging\cjplug-orchestrator\                     → 安装根同上（与 cjplug 共根，运行期契约要求）
               CJCore.AspireHost.AppHost\<Cfg>\net10.0\          ← publish AppHost（含 aspire\dcp、aspire\dashboard）
               CJCore.AppHost.Manager\<Cfg>\net10.0-windows\     ← publish 服务管理壳
 
         -Component cjplug-desktop
-            05.Release\cjplug-desktop\
+            06.Staging\cjplug-desktop\
               CJ.Plug.Desktop\<Cfg>\net10.0-windows\
 
         -Component station-settingui
-            05.Release\station-settingui\                       → 组件安装根 = %ProgramFiles%\CJ\CJPlugStation
+            06.Staging\station-settingui\                       → 组件安装根 = %ProgramFiles%\CJ\CJPlugStation
               Agent\ 、ApiServer\ 、SettingUI\
 
     运行期硬契约（不要改树形，改了就运行期错位）：
-      · 宿主 cwd = Services\<Cfg>\net10.0；`Data Source=../../main.db` ⇒ 库落 Services\main.db
-      · `../../../PlugConfig` ⇒ 插件配置必须在本组件根
+      · 宿主 cwd = Services\<Cfg>\net10.0；D4=C 连接串为裸文件名 + 显式 `Data:Root`（PlugDataRoot 重定位），无 ../.. 上溯
+      · `BaseDirectory/PlugConfig`（D5.2=A）⇒ 插件配置必须落 Services\<Cfg>\net10.0\PlugConfig，组件根不再放
       · 执行器由宿主按 hostDir\..\net10.0-windows 找
       · AppHost 按自身目录上溯三级 + Services\<Cfg>\net10.0 推导服务目录；管理壳上溯三级找 AppHost
 
 .NOTES
     退出码：0 = 成功；非 0 = 失败（CJSuite.Pack 的「前置构建」按非 0 中止出包）。
     幂等：每次先清空目标 staging 目录再组装。
-    本脚本**不提交 git**、不申请提权；只写 CJPlug\05.Release 与（-DevSync 时）02.Publish\Services。
+    本脚本**不提交 git**、不申请提权；只写 CJPlug\06.Staging 与（-DevSync 时）02.Publish\Services。
 #>
 [CmdletBinding()]
 param(
@@ -58,11 +58,11 @@ param(
     # 版本号：本参数 > 环境变量 CJSUITE_VERSION（打包器 RunPreBuildIfDeclared 注入）> CJSetup\packages.json 的 suite.version
     [string]$Version,
 
-    # 只重组装、不 publish（排障用；要求 05.Release 下已有上次产物）
+    # 只重组装、不 publish（排障用；要求 06.Staging 下已有上次产物）
     [switch]$SkipPublish,
 
     # 开发期专用：把 cjplug 的 Services 树回灌 02.Publish\Services\{Cfg}\{tfm}，让本地 AppHost 直接可跑。
-    # ⚠ 这不是打包路径：打包只认 05.Release\<组件>（清单 sourceDir）。
+    # ⚠ 这不是打包路径：打包只认 06.Staging\<组件>（清单 sourceDir）。
     [switch]$DevSync
 )
 
@@ -76,8 +76,9 @@ try { [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false) } catc
 
 # ── 路径 ─────────────────────────────────────────────────────────────────────────────
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+# D5.1=A：$publishRoot 仅 -DevSync 遗留分支使用（P3 删除 02.Publish 后随 -DevSync 一并清理）；打包链已不再读它。
 $publishRoot = Join-Path $repoRoot '02.Publish'
-$releaseRoot = Join-Path $repoRoot '05.Release'
+$stagingRoot = Join-Path $repoRoot '06.Staging'
 $setupRoot = Join-Path (Split-Path $repoRoot -Parent) 'CJSetup'
 
 $proj = @{
@@ -92,7 +93,8 @@ $proj = @{
 $proj.AppHost = Join-Path $repoRoot '..\CJCore\src\Apps\CJCore.AspireHost.AppHost\CJCore.AspireHost.AppHost.csproj'
 $proj.Manager = Join-Path $repoRoot '..\CJCore\src\Apps\CJCore.AppHost.Manager\CJCore.AppHost.Manager.csproj'
 
-$plugConfigSrc = Join-Path $publishRoot 'PlugConfig'
+# D5.1=A：权威真源 = CJPlug/PlugConfig/（17 文件进 git），不再取自 02.Publish/PlugConfig。
+$plugConfigSrc = Join-Path $repoRoot 'PlugConfig'
 
 # ── 运行期残留 / 调试符号黑名单（沿用 2026-10-07 起的既有口径，勿松） ────────────────────
 $excludeFilePatterns = @(
@@ -110,9 +112,9 @@ function Write-Step([string]$msg) {
 }
 
 function Reset-Staging([string]$path) {
-    # 防误删：只允许清理位于 <CJPlug>\05.Release\ 之下的目录，且必须解析为绝对路径
+    # 防误删：只允许清理位于 <CJPlug>\06.Staging\ 之下的目录，且必须解析为绝对路径
     $full = [System.IO.Path]::GetFullPath($path)
-    $rootFull = [System.IO.Path]::GetFullPath($releaseRoot)
+    $rootFull = [System.IO.Path]::GetFullPath($stagingRoot)
     if (-not $full.StartsWith($rootFull, [System.StringComparison]::OrdinalIgnoreCase)) {
         throw "拒绝清理非发布根下的目录：$full"
     }
@@ -135,7 +137,21 @@ function Invoke-Publish([string]$desc, [string]$csproj, [string]$outDir, [string
     #     产出 .gz/.br（实测 1000+ 个）。
     $args = @('publish', $csproj, '-c', $Configuration, '--self-contained=false',
         '-p:DisableBuildCompression=true', '--nologo', '-o', $outDir)
-    if (-not [string]::IsNullOrWhiteSpace($Version)) { $args += "-p:Version=$Version" }
+    if (-not [string]::IsNullOrWhiteSpace($Version)) {
+        $args += "-p:Version=$Version"
+        # ⚠ 必须同时把 AssemblyVersion 钉回 1.0.0.0（2026-10-31 实测）：
+        #   `CJPlug\Directory.Build.props` 只在 CJPlug 根生效，而 `CJPlug\src\Directory.Build.props`
+        #   没 Import 父级（MSBuild 只取**最近**一份）⇒ src 下的工程从来拿不到根 props 里的
+        #   `<AssemblyVersion>1.0.0.0</AssemblyVersion>`。历史构建不带 -p:Version，所以默认值恰好是
+        #   1.0.0.0（掩盖了这个缺口）；一旦注入发布号，AssemblyVersion 就跟着变成 0.7.0.0 —— 违反
+        #   《CJSuite程序集版本与发布版本解耦方案-20261022》，且 `PlugConfig\Plugs\*` 里那些**预编译**
+        #   演示插件是按 1.0.0.0 引用的。这里显式钉住：FileVersion/ProductVersion 仍是发布号，装配版本恒 1.0.0.0。
+        $args += '-p:AssemblyVersion=1.0.0.0'
+        # 同理，`<FileVersion>$(Version)</FileVersion>` 也只写在根 props 里、src 工程吃不到
+        #   ⇒ 不显式注入就会退成 AssemblyVersion（1.0.0.0），运维按文件属性查现场会看到"全是 1.0.0.0"。
+        #   （文件属性 = 发布号，装配版本 = 1.0.0.0，与 CJCore 侧同口径）
+        $args += "-p:FileVersion=$Version"
+    }
     if ($extraArgs.Count -gt 0) { $args += $extraArgs }
     Write-Host "[$desc] dotnet $($args -join ' ')" -ForegroundColor DarkGray
     & dotnet @args
@@ -271,7 +287,7 @@ switch ($Component) {
 
     # ── ① 主服务端：宿主 + 本机工位机 + 独立执行器 + PlugConfig（一棵树，零重复） ─────────
     'cjplug' {
-        $staging = Join-Path $releaseRoot 'cjplug'
+        $staging = Join-Path $stagingRoot 'cjplug'
         $services = Join-Path $staging "Services\$Configuration\net10.0"
         $servicesWin = Join-Path $staging "Services\$Configuration\net10.0-windows"
 
@@ -291,8 +307,12 @@ switch ($Component) {
             Invoke-Publish 'publish host'       $proj.Host       $services -extraArgs @('-p:EnableDefaultCompressionFormats=false')
             Invoke-Publish 'publish executeapp' $proj.ExecuteApp $servicesWin
 
-            Write-Step '组装 cjplug：拷贝 PlugConfig'
-            Copy-Tree $plugConfigSrc (Join-Path $staging 'PlugConfig')
+            Write-Step '组装 cjplug：拷贝 PlugConfig（D5.2=A 落到 BaseDirectory/PlugConfig）'
+            # publish 会带过来 PlugsBundle 的开发期最小集（UserPlugs.xml 154B）。
+            # Copy-Tree 用 robocopy /E（不删目标多余文件），故先清掉再拷，确保交付态单一真源、无开发期残留。
+            $svcPlugConfig = Join-Path $services 'PlugConfig'
+            if (Test-Path -LiteralPath $svcPlugConfig) { Remove-Item -LiteralPath $svcPlugConfig -Recurse -Force }
+            Copy-Tree $plugConfigSrc $svcPlugConfig
         }
         else {
             Write-Host '  （-SkipPublish：跳过 publish，仅重组装/断言）' -ForegroundColor Yellow
@@ -314,7 +334,7 @@ switch ($Component) {
             "Services\$Configuration\net10.0\CJ.Plug.StationApiServer.dll",
             "Services\$Configuration\net10.0\appsettings.CJ.Plug.StationApiServer.json",
             "Services\$Configuration\net10.0-windows\CJ.Plug.ExecuteApp.exe",
-            'PlugConfig\UserPlugs.xml'
+            "Services\$Configuration\net10.0\PlugConfig\UserPlugs.xml"
         )
         # 负向断言：回退形态 / UI 组件 exe 不得回潮（P9 之后它们只是类库）。
         # ⚠ 工位机 exe 是**本组件的合法内容**（AppHost 用 dotnet 拉起它的 dll，exe 留着无害且便于排障），
@@ -334,6 +354,23 @@ switch ($Component) {
             "Services\$Configuration\net10.0\appsettings.CJ.Plug.HostWebServer.json",
             "Services\$Configuration\net10.0\appsettings.CJPlug.Server.json"
         ) '配置归一后不应再出现类库项目的专属配置'
+
+        # D5.2=A 硬断言：交付态 PlugConfig 必须覆盖 publish 带过来的开发期最小集。
+        # publish 产物 UserPlugs.xml 是 154B 且时间戳更新，robocopy 可能因时间戳判定跳过覆盖，
+        # 故必须按内容自证，不能信日志（同「DropTable 预演日志 ≠ 已落库」判据坑）。
+        $srcPlugCfg = Join-Path $plugConfigSrc 'UserPlugs.xml'
+        $dstPlugCfg = Join-Path $services 'PlugConfig\UserPlugs.xml'
+        $srcPlugSha = Get-Sha256 $srcPlugCfg
+        $dstPlugSha = Get-Sha256 $dstPlugCfg
+        if (-not $srcPlugSha -or -not $dstPlugSha -or $srcPlugSha -ne $dstPlugSha) {
+            throw "组装后断言失败（PlugConfig\UserPlugs.xml 不是权威真源那份：src=$srcPlugSha / payload=$dstPlugSha）—— 检查 Copy-Tree 是否被时间戳跳过。"
+        }
+        $dstPlugs = Join-Path $services 'PlugConfig\Plugs'
+        $plugsCount = @(Get-ChildItem -LiteralPath $dstPlugs -File -Recurse -ErrorAction SilentlyContinue).Count
+        if ($plugsCount -ne 16) {
+            throw "组装后断言失败（PlugConfig\Plugs 文件数=$plugsCount，期望 16）—— 权威真源未完整落地或残留开发期文件。"
+        }
+
         Assert-Clean $staging
 
         # 关键断言：落地的根配置必须是宿主的（防"后发的工位机配置盖掉主配置"这类静默故障）
@@ -359,7 +396,7 @@ switch ($Component) {
 
     # ── ② 编排台：AppHost（含 DCP/Dashboard）+ 管理壳 ─────────────────────────────────
     'cjplug-orchestrator' {
-        $staging = Join-Path $releaseRoot 'cjplug-orchestrator'
+        $staging = Join-Path $stagingRoot 'cjplug-orchestrator'
         $appHostOut = Join-Path $staging "CJCore.AspireHost.AppHost\$Configuration\net10.0"
         $managerOut = Join-Path $staging "CJCore.AppHost.Manager\$Configuration\net10.0-windows"
 
@@ -398,7 +435,7 @@ switch ($Component) {
 
     # ── ③ 桌面端 ──────────────────────────────────────────────────────────────────────
     'cjplug-desktop' {
-        $staging = Join-Path $releaseRoot 'cjplug-desktop'
+        $staging = Join-Path $stagingRoot 'cjplug-desktop'
         $desktopOut = Join-Path $staging "CJ.Plug.Desktop\$Configuration\net10.0-windows"
 
         if (-not $SkipPublish) {
@@ -422,7 +459,7 @@ switch ($Component) {
 
     # ── ④ 图站：Agent + ApiServer + SettingUI（三件套各自 publish；与现网结构一致） ──────
     'station-settingui' {
-        $staging = Join-Path $releaseRoot 'station-settingui'
+        $staging = Join-Path $stagingRoot 'station-settingui'
 
         if (-not $SkipPublish) {
             Write-Step '组装 station-settingui：publish Agent → ApiServer → SettingUI'
@@ -454,5 +491,5 @@ switch ($Component) {
 }
 
 Write-Host ''
-Write-Host "组件载荷组装完成：$(Join-Path $releaseRoot $Component)" -ForegroundColor Green
+Write-Host "组件载荷组装完成：$(Join-Path $stagingRoot $Component)" -ForegroundColor Green
 exit 0

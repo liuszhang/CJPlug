@@ -264,27 +264,26 @@ namespace PlugsBundle
         /// <exception cref="FileNotFoundException"></exception>
         private static (PlugsConfig config,string basePath) GetConfigInfo()
         {
-            //var configFolderPath= Path.Combine(
-            //    "C:/tmp",
-            //    "PlugConfig"
-            //);
-            // 固定配置文件路径：/PlugConfig/UserPlugs.xml
+            // 2026-11-30（统一默认生成目录，D3=B）：只读 BaseDirectory 下的 PlugConfig。
+            // 该目录由 PlugsBundle.csproj 的 CopyToOutputDirectory=Always / PreserveNewest
+            // 在构建时复制到输出目录（UserPlugs.xml + Plugs/<Plug>/<Plug>.dll）。
+            // 旧实现按 "../../../PlugConfig" 上溯三级，那是发布包布局的运行期硬契约，
+            // 在 SDK 默认 bin/<Cfg>/<tfm>/ 形态下会解析到源码项目根 ⇒ FileNotFoundException。
             var configFolderPath = Path.Combine(
                 AppDomain.CurrentDomain.BaseDirectory,
-                "../../../PlugConfig"
+                "PlugConfig"
             );
-
-            //Console.WriteLine($"Plug Config Folder is:{configFolderPath}");
 
             var configFilePath = Path.Combine(
                 configFolderPath,
                 "UserPlugs.xml"
             );
 
-            // 检查配置文件是否存在
+            // 检查配置文件是否存在（失败时把实际探测基目录一并列出，便于定位布局错配）
             if (!File.Exists(configFilePath))
             {
-                throw new FileNotFoundException($"未找到配置文件: {configFilePath}");
+                throw new FileNotFoundException(
+                    $"未找到配置文件: {configFilePath}（探测基目录: {AppDomain.CurrentDomain.BaseDirectory}）");
             }
 
             //Console.WriteLine($"find config file path:{configFilePath}");

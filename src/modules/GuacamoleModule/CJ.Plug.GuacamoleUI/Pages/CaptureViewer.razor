@@ -1,6 +1,9 @@
-﻿@page "/remote/capture/{StationIp}"
+@page "/remote/capture/{StationIp}"
 @* P5.5：可直连操作工位机桌面/终端，按模块键收口 *@
 @attribute [CJCore.Framework.Abstractions.ModuleAccess("plug-guacamole", "*")]
+
+@* ⚠ ComponentBase 不实现 IAsyncDisposable：不声明这一行，DisposeAsync()（停流/关连接）永远不会被调用。 *@
+@implements IAsyncDisposable
 
 @using Microsoft.AspNetCore.Components.Web
 @using MudBlazor
@@ -34,7 +37,10 @@
             }
         </MudSelect>
 
-        <MudNumericField T="int" Label="FPS" @bind-Value="_fps" Min="1" Max="30" Dense="true"
+        @* ⚠ MudNumericField **没有** Dense 参数（只有 Margin）：写 Dense="true" 会落进
+           AdditionalAttributes 变成未知 DOM 属性（MUD0002），且与实际密度无关 ——
+           真正的紧凑由下一行的 Margin="Margin.Dense" 给出。 *@
+        <MudNumericField T="int" Label="FPS" @bind-Value="_fps" Min="1" Max="30"
                          Style="width: 80px;" Variant="Variant.Outlined" Margin="Margin.Dense"
                          Disabled="@(_isCapturing)" />
 

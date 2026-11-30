@@ -1,6 +1,9 @@
-﻿@using Microsoft.JSInterop
+@using Microsoft.JSInterop
 
 @inject IJSRuntime JsRuntime
+
+@* ⚠ ComponentBase 不实现 IAsyncDisposable：不声明这一行，下面的 DisposeAsync()（释放 JS module）永不执行。 *@
+@implements IAsyncDisposable
 
 <div @ref="diagramContainer" class="jointjs-container" style="width: 100%; height: 500px;"></div>
 

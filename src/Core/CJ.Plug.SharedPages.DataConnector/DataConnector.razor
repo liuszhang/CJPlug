@@ -1,4 +1,4 @@
-﻿@using Blazor.Diagrams
+@using Blazor.Diagrams
 @using Blazor.Diagrams.Components
 @using Blazor.Diagrams.Components.Widgets
 @using Blazor.Diagrams.Core
@@ -24,6 +24,9 @@
 @using System.Text.Json
 
 @inject IPDZApiClient MainApiClient
+
+@* ⚠ ComponentBase 不实现 IDisposable：不声明这一行，Dispose() 里的 Diagram.Wheel 解绑不会执行。 *@
+@implements IDisposable
 
 <MudStack Row>
 

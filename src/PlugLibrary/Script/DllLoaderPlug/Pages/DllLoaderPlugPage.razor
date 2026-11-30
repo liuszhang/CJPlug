@@ -1,4 +1,4 @@
-﻿@using BlazorMonaco.Editor
+@using BlazorMonaco.Editor
 
 @using CJ.Plug.Models.Plug
 @using CJ.Plug.SharedPages.SharedComponents
@@ -20,6 +20,9 @@
 @using System.Linq
 @using System.IO
 @using System
+
+@* ⚠ ComponentBase 不实现 IDisposable：不声明这一行，页面收尾的 Dispose() 永远不会被调用。 *@
+@implements IDisposable
 
 <MudStack Row AlignItems="AlignItems.Center">
     

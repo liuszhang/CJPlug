@@ -221,9 +221,12 @@ public static class WebHostStartup
         //      反过来则 EnsureCreated 会因"库里已有表"直接 no-op，身份表永久缺失。
         var plugConnStr = CJ.Plug.Models.DbContexts.DbConnectionString.ConnectionString;
         var plugDbType = CJ.Plug.Models.DbContexts.DbConnectionString.DbType;
-        // 与 MainDbContext 完全相同的绝对化处理（SQLite 的 Data Source= 相对路径按应用基目录解析）
-        var plugAbsoluteConnStr = plugConnStr.Replace("Data Source=",
-            $"Data Source={Path.Combine(AppContext.BaseDirectory, string.Empty)}");
+        // D4=C（2026-11-30）：DbConnectionString.ConnectionString 已由 PlugDataRoot 重定位为
+        // **绝对路径**（Data:Root 数据根；未配置时回落 AppContext.BaseDirectory）。
+        // 此处不再二次拼接 BaseDirectory —— 旧实现把 BaseDirectory 插到 "Data Source=" 之后，
+        // 再叠加连接串里的 "../../" 才把库落到 CJPlug.Server/bin/（新建空库、现场数据看似丢失）。
+        // 现在连接串已是绝对路径，再拼接会拼成非法路径。见方案 §10。
+        var plugAbsoluteConnStr = plugConnStr;
         var plugDataProvider = (plugDbType ?? string.Empty)
             .Contains("postgre", StringComparison.OrdinalIgnoreCase)
             ? CJCore.Modules.Data.DataProvider.PostgreSql
@@ -451,15 +454,24 @@ public static class WebHostStartup
     {
         // 1. 判断当前操作系统并定义基础路径
         var isWindows = RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
-        var basePlugPath = Path.Combine(Directory.GetCurrentDirectory(), "../../../PlugConfig/Plugs");
+        // 2026-11-30（统一默认生成目录，D3=B）：插件目录改按 BaseDirectory 解析，与
+        // PlugsBundle.GetConfigInfo 同源。旧 "../../../PlugConfig/Plugs" 是发布包布局硬契约，
+        // 默认 bin 形态下会指到源码项目根，且原无条件 CreateDirectory 会静默在项目根造空目录，
+        // 反而掩盖「构建没复制插件配置」的问题。
+        var basePlugPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "PlugConfig", "Plugs");
 
         var baseWebFilePath = isWindows
             ? GlobalData.MainWebFileServer // Windows使用现有配置
             : "/cj/apps"; // Linux对应的web文件路径
 
-        // 2. 确保目录存在（关键步骤：自动创建文件夹）
-        Directory.CreateDirectory(basePlugPath);
+        // 2. 目录处理：web 文件目录按既有约定创建（PhysicalFileProvider 要求目录存在）；
+        //    插件目录不再静默创建，缺失时跳过 /plugconfig 映射并告警。
         Directory.CreateDirectory(baseWebFilePath);
+        var plugConfigReady = Directory.Exists(basePlugPath);
+        if (!plugConfigReady)
+        {
+            Console.WriteLine($"警告: 插件目录不存在，跳过 /plugconfig 静态映射 - {basePlugPath}");
+        }
 
         Console.WriteLine($"Base Web Path: {baseWebFilePath}");
 
@@ -470,12 +482,15 @@ public static class WebHostStartup
             FileProvider = new PhysicalFileProvider(baseWebFilePath),
             RequestPath = "/webFiles"
         });
-        app.UseStaticFiles(new StaticFileOptions
+        if (plugConfigReady)
         {
-            ServeUnknownFileTypes = true,
-            FileProvider = new PhysicalFileProvider(basePlugPath),
-            RequestPath = "/plugconfig"
-        });
+            app.UseStaticFiles(new StaticFileOptions
+            {
+                ServeUnknownFileTypes = true,
+                FileProvider = new PhysicalFileProvider(basePlugPath),
+                RequestPath = "/plugconfig"
+            });
+        }
 
         app.UseOutputCache();
 
