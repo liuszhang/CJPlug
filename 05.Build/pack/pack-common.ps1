@@ -91,7 +91,7 @@ function Resolve-OutputDir {
 }
 
 function Reset-OutputDir([string]$path) {
-    # 防误删：只允许清理 ① 06.Staging 之下的目录，或 ② 打包器经 -OutputDir 显式下发的那个目录。
+    # 防误删（第 1 层）：只允许清理 ① 06.Staging 之下的目录，或 ② 打包器经 -OutputDir 显式下发的那个目录。
     # 两者都不命中 ⇒ 拒绝（绝不因为一个写错的参数去删别处的树）。
     $full = [System.IO.Path]::GetFullPath($path)
     $rootFull = [System.IO.Path]::GetFullPath($stagingRoot)
@@ -101,7 +101,40 @@ function Reset-OutputDir([string]$path) {
         $allowed = [string]::Equals($full, $declared, [System.StringComparison]::OrdinalIgnoreCase)
     }
     if (-not $allowed) { throw "拒绝清理非发布根下的目录：$full（既不在 $rootFull 之下，也不是 -OutputDir 指定的目录）" }
-    if (Test-Path -LiteralPath $full) { Remove-Item -LiteralPath $full -Recurse -Force }
+
+    # 防误删（第 2 层，2026-12-12 冒烟后补）：② 这条豁免是**打包器资产路径表**给的，
+    # 而那张表可以把 -OutputDir 指到任意目录 —— 配错一行就是递归删源码树。
+    # 旧 assemble-release.ps1 的 Reset-Staging 只有第 1 层（硬边界 06.Staging），拆薄时放宽必须同时补这一层。
+    $repoFull = [System.IO.Path]::GetFullPath($repoRoot)
+    $srcFull = [System.IO.Path]::GetFullPath((Join-Path $repoRoot 'src'))
+    $pathRoot = [System.IO.Path]::GetPathRoot($full)
+    $forbidden = @(
+        $pathRoot,                                   # 盘根 / UNC 根
+        $repoFull,                                   # 仓库根
+        [System.IO.Path]::GetFullPath((Split-Path $repoFull -Parent))  # 多仓父目录（ CJ.Plug.Github ）
+    )
+    foreach ($f in $forbidden) {
+        if ([string]::Equals($full.TrimEnd('\'), $f.TrimEnd('\'), [System.StringComparison]::OrdinalIgnoreCase)) {
+            throw "拒绝清理：$full 是根/仓库级目录，不是载荷根。"
+        }
+    }
+    if ($full.StartsWith($srcFull + '\', [System.StringComparison]::OrdinalIgnoreCase)) {
+        throw "拒绝清理：$full 位于源码树（$srcFull）之下 —— 载荷根不可能是源码目录。"
+    }
+    if (Test-Path -LiteralPath $full) {
+        # 源码树特征：载荷树里不会有 sln/csproj，也不会有 .git。
+        # ⚠ 不用 `-Include`：它与 -LiteralPath 同用会被忽略（必须配通配路径或 -Recurse），
+        #   那样这层守卫等于没写 —— 2026-12-12 自查发现，改为显式按扩展名过滤。
+        $srcMarker = Get-ChildItem -LiteralPath $full -File -ErrorAction SilentlyContinue |
+            Where-Object { $_.Extension -in @('.sln', '.csproj') } | Select-Object -First 1
+        if ($srcMarker) {
+            throw "拒绝清理：$full 内含 $($srcMarker.Name)，看起来是源码树而不是载荷树。"
+        }
+        if (Test-Path -LiteralPath (Join-Path $full '.git')) {
+            throw "拒绝清理：$full 内含 .git，看起来是仓库工作区而不是载荷树。"
+        }
+        Remove-Item -LiteralPath $full -Recurse -Force
+    }
     New-Item -ItemType Directory -Force -Path $full | Out-Null
 }
 

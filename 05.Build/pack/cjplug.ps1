@@ -3,11 +3,11 @@
     组件打包脚本：cjplug（唯一宿主 CJPlug.Server + PlugConfig 权威真源）。
 
 .DESCRIPTION
-    《（已评审）CJPlug组件拆分与打包链路简化方案-20261212》§4.2（D2=B / D3=A / D7=A / D8=A）。
-    载荷树（相对 -OutputDir）：
+    《（已评审）CJPlug组件拆分与打包链路简化方案-20261212》§4.2（D2=B / D3=A / D7=A / D8=A / D11=A）。
+    载荷树（相对 -OutputDir）—— D11 = A：一组件一目录、目录名 = 程序集名，**不再带 <Cfg>\<tfm> 两层**：
 
-        Services\<Cfg>\net10.0\            ← publish CJPlug.Server（关 SDK 预压缩）
-        Services\<Cfg>\net10.0\PlugConfig\ ← CJPlug\PlugConfig 权威真源（D5.1=A / D5.2=A）
+        CJPlug.Server\              ← publish CJPlug.Server（关 SDK 预压缩）
+        CJPlug.Server\PlugConfig\   ← CJPlug\PlugConfig 权威真源（D5.1=A / D5.2=A）
 
     工位机与执行器**不在本组件载荷内**（已拆为 cjplug-station / cjplug-execute）；
     下面有负向断言防止它们回潮到宿主目录。
@@ -35,7 +35,7 @@ param(
 . (Join-Path $PSScriptRoot 'pack-common.ps1')
 
 $staging = Resolve-OutputDir
-$services = Join-Path $staging "Services\$Configuration\net10.0"
+$services = Join-Path $staging 'CJPlug.Server'
 
 Write-PackHeader $ComponentId $staging
 
@@ -68,41 +68,41 @@ Remove-ForeignRuntimeAssets $staging
 
 # ── 正向断言：只列**本组件**的入口（拆包后工位机/执行器已不在同目录，混列会直接打包失败）──
 Assert-Paths $staging @(
-    "Services\$Configuration\net10.0\CJPlug.Server.dll",
-    "Services\$Configuration\net10.0\CJPlug.Server.exe",
-    "Services\$Configuration\net10.0\appsettings.json",
+    "CJPlug.Server\CJPlug.Server.dll",
+    "CJPlug.Server\CJPlug.Server.exe",
+    "CJPlug.Server\appsettings.json",
     # Blazor 运行时资产：由 BlazorFrameworkAssetsEndpoints 从物理 wwwroot/_framework 吐出。
     # SDK 不产出它们（清单里 _framework 条目数为 0），必须靠源码随包（见该目录 README）；
     # 缺了下场就是"整站有外观、无事件"，所以钉成硬断言。
-    "Services\$Configuration\net10.0\wwwroot\_framework\blazor.web.js",
-    "Services\$Configuration\net10.0\wwwroot\_framework\blazor.server.js",
-    "Services\$Configuration\net10.0\PlugConfig\UserPlugs.xml"
+    "CJPlug.Server\wwwroot\_framework\blazor.web.js",
+    "CJPlug.Server\wwwroot\_framework\blazor.server.js",
+    "CJPlug.Server\PlugConfig\UserPlugs.xml"
 )
 
 # ── 负向断言 ①：回退形态 / UI 组件 exe 不得回潮（P9 之后它们只是类库）──
 Assert-Absent $staging @(
-    "Services\$Configuration\net10.0\CJ.Plug.ApiServer.exe",
-    "Services\$Configuration\net10.0\CJ.Plug.DispatchServer.exe",
-    "Services\$Configuration\net10.0\CJ.Plug.McpServer.exe",
-    "Services\$Configuration\net10.0\CJ.Plug.HostWebServer.exe",
-    "Services\$Configuration\net10.0\CJ.Plug.AIChat.exe"
+    "CJPlug.Server\CJ.Plug.ApiServer.exe",
+    "CJPlug.Server\CJ.Plug.DispatchServer.exe",
+    "CJPlug.Server\CJ.Plug.McpServer.exe",
+    "CJPlug.Server\CJ.Plug.HostWebServer.exe",
+    "CJPlug.Server\CJ.Plug.AIChat.exe"
 ) '回退形态 / UI 组件 exe 应已全部下线'
 
 # ── 负向断言 ②：配置归一 —— 类库化项目不应再有专属配置 ──
 Assert-Absent $staging @(
-    "Services\$Configuration\net10.0\appsettings.CJ.Plug.ApiServer.json",
-    "Services\$Configuration\net10.0\appsettings.CJ.Plug.DispatchServer.json",
-    "Services\$Configuration\net10.0\appsettings.CJ.Plug.McpServer.json",
-    "Services\$Configuration\net10.0\appsettings.CJ.Plug.HostWebServer.json",
-    "Services\$Configuration\net10.0\appsettings.CJPlug.Server.json"
+    "CJPlug.Server\appsettings.CJ.Plug.ApiServer.json",
+    "CJPlug.Server\appsettings.CJ.Plug.DispatchServer.json",
+    "CJPlug.Server\appsettings.CJ.Plug.McpServer.json",
+    "CJPlug.Server\appsettings.CJ.Plug.HostWebServer.json",
+    "CJPlug.Server\appsettings.CJPlug.Server.json"
 ) '配置归一后不应再出现类库项目的专属配置'
 
-# ── 负向断言 ③（D2=B / D3=A）：工位机与执行器已拆成独立组件，不得回潮到宿主载荷 ──
+# ── 负向断言 ③（D2=B / D3=A / D11=A）：工位机与执行器已拆成独立组件，不得回潮到宿主载荷 ──
 Assert-Absent $staging @(
-    "Services\$Configuration\net10.0\CJ.Plug.StationApiServer.dll",
-    "Services\$Configuration\net10.0\CJ.Plug.StationApiServer.exe",
-    "Services\$Configuration\net10.0\appsettings.CJ.Plug.StationApiServer.json",
-    "Services\$Configuration\net10.0-windows\CJ.Plug.ExecuteApp.exe"
+    "CJPlug.Server\CJ.Plug.StationApiServer.dll",
+    "CJPlug.Server\CJ.Plug.StationApiServer.exe",
+    "CJPlug.Server\appsettings.CJ.Plug.StationApiServer.json",
+    "CJPlug.Server\CJ.Plug.ExecuteApp.exe"
 ) '工位机 / 执行器已拆为独立组件（cjplug-station / cjplug-execute），不应出现在宿主载荷里'
 
 # D5.2=A 硬断言：交付态 PlugConfig 必须覆盖 publish 带过来的开发期最小集。

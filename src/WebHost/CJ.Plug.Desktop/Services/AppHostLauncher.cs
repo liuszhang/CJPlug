@@ -13,6 +13,16 @@ public class AppHostLauncher : IDisposable
     private const string DllName = "CJCore.AspireHost.AppHost.dll";
     private const int ReadyTimeoutSeconds = 30;
 
+    // ── AppHost DLL 定位（2026-12-12 D10 = B 重写）──────────────────────────────────────
+    // 桌面端载荷已压平为 <安装根>\CJ.Plug.Desktop\，不能再写死"上溯三级"。
+    // 现按「显式覆盖 → 逐级向上探测安装根 → 开发仓回退」三档定位，层级再变也不会失效。
+    private const string AppHostDirName = "CJCore.AspireHost.AppHost";
+    private const string AppHostTfm = "net10.0";
+    private const string ExplicitPathEnvVar = "CJPLUG_APPHOST_DLL";
+    private const int MaxInstallRootProbeLevels = 6;
+    private const int MaxRepoRootProbeLevels = 12;
+    private static readonly string[] ProbeConfigurations = { "Release", "Debug" };
+
     private readonly ILogger<AppHostLauncher> _logger;
     private readonly StringBuilder _outputBuffer = new();
     private Process? _process;
@@ -57,8 +67,11 @@ public class AppHostLauncher : IDisposable
         var dllPath = FindAppHostDll();
         if (dllPath == null)
         {
-            _logger.LogError("未能找到 {DllName}，请确认 AppHost 项目已编译", DllName);
-            throw new FileNotFoundException($"找不到 {DllName}，请先编译 CJCore.AspireHost.AppHost 项目。");
+            _logger.LogError("未能找到 {DllName}，请确认 AppHost 已随包安装（或已编译）", DllName);
+            throw new FileNotFoundException(
+                $"找不到 {DllName}。已按「{ExplicitPathEnvVar} 环境变量 → 自 {AppDomain.CurrentDomain.BaseDirectory} 逐级向上探测 " +
+                $"{AppHostDirName}\\（平铺）与 {AppHostDirName}\\<Cfg>\\{AppHostTfm}\\（历史） → " +
+                $"开发仓 CJCore\\src\\Apps\\...\\bin\\<Cfg>\\{AppHostTfm}\\」三档查找均未命中。");
         }
 
         _logger.LogInformation("启动 AppHost 进程: {DllPath}", dllPath);
@@ -326,45 +339,74 @@ public class AppHostLauncher : IDisposable
 
     /// <summary>
     /// 按优先级自动探测 AppHost DLL 路径。
-    /// ① <b>安装形态</b>（方案 §4.3 / 枝 17）：桌面端与 AppHost 装在同一根下，各自位于
-    ///    <c>&lt;根&gt;\{CJ.Plug.Desktop|CJCore.AspireHost.AppHost}\Release\&lt;tfm&gt;\</c>。
-    ///    本方法原先只认开发仓布局（<see cref="FindProjectRoot"/> 要求同时存在 src 与 02.Publish），
-    ///    装到 <c>%ProgramFiles%\CJ\CJPlug</c> 后必然找不到 AppHost，直接抛「找不到 dll，请先编译」。
-    /// ② 开发仓布局（BaseOutputPath → CJPlug/02.Publish / CJCore 侧 bin）作为回退。
-    /// ⚠ 2026-10-29《Aspire 编排壳迁移 CJCore》：项目源码在 **CJCore 仓**，但 BaseOutputPath 仍指向
-    ///    CJPlug 的唯一发布根 ⇒ 「02.Publish」两条候选只改项目名，「标准 bin」两条要跨到兄弟目录。
+    /// ① <b>显式覆盖</b>：环境变量 <c>CJPLUG_APPHOST_DLL</c> 指向 dll（绝对路径）—— 非标布局/现场排障用；
+    ///    指向不存在的文件时只告警并继续自动探测（不静默失败）。
+    /// ② <b>安装形态</b>（2026-12-12 D10 = B / D11 = A）：自 <see cref="AppDomain.CurrentDomain.BaseDirectory"/>
+    ///    逐级向上（最多 <see cref="MaxInstallRootProbeLevels"/> 级）探测两种形状，最近的祖先优先：
+    ///    · 平铺（D11 = A）：<c>&lt;dir&gt;\CJCore.AspireHost.AppHost\CJCore.AspireHost.AppHost.dll</c>
+    ///    · 历史：<c>&lt;dir&gt;\CJCore.AspireHost.AppHost\&lt;Cfg&gt;\net10.0\CJCore.AspireHost.AppHost.dll</c>
+    ///    桌面端载荷已压平为 <c>&lt;根&gt;\CJ.Plug.Desktop\</c>（上溯 1 级即根），
+    ///    旧实现写死"上溯三级"，压平后必然找不到 AppHost ⇒ 直接抛「找不到 dll，请先编译」。
+    ///    改为逐级探测后，载荷层级再变（压平/加深）都不需要再改这里。
+    /// ③ <b>开发仓回退</b>：向上找同时含 <c>CJCore</c> 与 <c>CJPlug</c> 的多仓根，
+    ///    取 <c>CJCore\src\Apps\CJCore.AspireHost.AppHost\bin\&lt;Cfg&gt;\net10.0\</c>。
+    ///    （旧实现以「同时存在 src 与 02.Publish」为项目根标志，02.Publish 已于 2026-11-30 删除 ⇒ 该标志恒不成立，
+    ///     开发态 <c>dotnet run</c> 同样会落到错误的兜底目录，故一并换掉。）
     /// </summary>
     private string? FindAppHostDll()
     {
         var baseDir = AppDomain.CurrentDomain.BaseDirectory;
-        var projectRoot = FindProjectRoot(baseDir);
 
-        // 安装形态：...\<根>\CJ.Plug.Desktop\Release\net10.0-windows\ → 上溯三级即 <根>
-        // （在开发仓里上溯三级正好是 02.Publish，与下面的开发仓候选指向同一份 Release 产物）
-        var installRoot = Path.GetFullPath(Path.Combine(baseDir, "..", "..", ".."));
-
-        var candidates = new List<string>
+        // ① 显式覆盖
+        var explicitPath = Environment.GetEnvironmentVariable(ExplicitPathEnvVar);
+        if (!string.IsNullOrWhiteSpace(explicitPath))
         {
-            // 优先级 0: 安装形态（发布根为 Release 单配置）
-            Path.Combine(installRoot, "CJCore.AspireHost.AppHost", "Release", "net10.0", DllName),
-            // 优先级 1: BaseOutputPath → 02.Publish (Debug)
-            Path.Combine(projectRoot, "02.Publish", "CJCore.AspireHost.AppHost", "Debug", "net10.0", DllName),
-            // 优先级 2: BaseOutputPath → 02.Publish (Release)
-            Path.Combine(projectRoot, "02.Publish", "CJCore.AspireHost.AppHost", "Release", "net10.0", DllName),
-            // 优先级 3: 标准 bin/Debug/net10.0（跨仓：<仓库根>/CJCore/src/Apps/...）
-            Path.Combine(projectRoot, "..", "CJCore", "src", "Apps", "CJCore.AspireHost.AppHost", "bin", "Debug", "net10.0", DllName),
-            // 优先级 4: 标准 bin/Release/net10.0（跨仓同上）
-            Path.Combine(projectRoot, "..", "CJCore", "src", "Apps", "CJCore.AspireHost.AppHost", "bin", "Release", "net10.0", DllName),
-        };
-
-        foreach (var path in candidates)
-        {
-            var fullPath = Path.GetFullPath(path);
-            _logger.LogDebug("探测 AppHost DLL: {Path}", fullPath);
-            if (File.Exists(fullPath))
+            var full = Path.GetFullPath(explicitPath.Trim().Trim('"'));
+            if (File.Exists(full))
             {
-                _logger.LogInformation("找到 AppHost DLL: {Path}", fullPath);
-                return fullPath;
+                _logger.LogInformation("按 {EnvVar} 指定 AppHost DLL: {Path}", ExplicitPathEnvVar, full);
+                return full;
+            }
+            _logger.LogWarning("{EnvVar} 指向的文件不存在，继续自动探测：{Path}", ExplicitPathEnvVar, full);
+        }
+
+        // ② 安装形态：逐级向上探测安装根（最近的祖先优先；每级先试平铺、再试历史 <Cfg>\net10.0）
+        foreach (var root in EnumerateAncestors(baseDir, MaxInstallRootProbeLevels))
+        {
+            var candidates = new List<string>
+            {
+                // 平铺（D11 = A）：<根>\CJCore.AspireHost.AppHost\<dll>
+                Path.GetFullPath(Path.Combine(root, AppHostDirName, DllName)),
+            };
+            // 历史形态：<根>\CJCore.AspireHost.AppHost\<Cfg>\net10.0\<dll>
+            candidates.AddRange(ProbeConfigurations.Select(cfg =>
+                Path.GetFullPath(Path.Combine(root, AppHostDirName, cfg, AppHostTfm, DllName))));
+
+            foreach (var candidate in candidates)
+            {
+                _logger.LogDebug("探测 AppHost DLL（安装形态）: {Path}", candidate);
+                if (File.Exists(candidate))
+                {
+                    _logger.LogInformation("找到 AppHost DLL（安装形态）: {Path}", candidate);
+                    return candidate;
+                }
+            }
+        }
+
+        // ③ 开发仓回退（跨仓：<多仓根>/CJCore/src/Apps/...）
+        var repoRoot = FindMultiRepoRoot(baseDir);
+        if (repoRoot != null)
+        {
+            foreach (var cfg in ProbeConfigurations)
+            {
+                var candidate = Path.GetFullPath(Path.Combine(
+                    repoRoot, "CJCore", "src", "Apps", AppHostDirName, "bin", cfg, AppHostTfm, DllName));
+                _logger.LogDebug("探测 AppHost DLL（开发仓）: {Path}", candidate);
+                if (File.Exists(candidate))
+                {
+                    _logger.LogInformation("找到 AppHost DLL（开发仓）: {Path}", candidate);
+                    return candidate;
+                }
             }
         }
 
@@ -372,28 +414,43 @@ public class AppHostLauncher : IDisposable
     }
 
     /// <summary>
-    /// 从当前程序集所在目录向上查找项目根目录。
-    /// 以同时存在 src 和 02.Publish 子目录作为项目根标志。
+    /// 自 <paramref name="startDir"/> 起逐级向上枚举祖先目录（含起点本身），最多 <paramref name="maxLevels"/> 级。
+    /// 到达盘根/UNC 根即停。
     /// </summary>
-    private static string FindProjectRoot(string startDir)
+    private static IEnumerable<string> EnumerateAncestors(string startDir, int maxLevels)
     {
         var dir = Path.GetFullPath(startDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
 
-        while (dir != null)
+        for (var level = 0; level <= maxLevels && !string.IsNullOrEmpty(dir); level++)
         {
-            if (Directory.Exists(Path.Combine(dir, "src")) &&
-                Directory.Exists(Path.Combine(dir, "02.Publish")))
+            yield return dir;
+
+            var parent = Path.GetDirectoryName(dir);
+            if (string.IsNullOrEmpty(parent) || string.Equals(parent, dir, StringComparison.OrdinalIgnoreCase))
+            {
+                yield break;
+            }
+
+            dir = parent;
+        }
+    }
+
+    /// <summary>
+    /// 向上查找多仓根（同时存在 CJCore 与 CJPlug 子目录）。
+    /// 找不到返回 null —— 调用方按"非开发仓"处理，不得拿兜底目录充数（旧实现正是这么错的）。
+    /// </summary>
+    private static string? FindMultiRepoRoot(string startDir)
+    {
+        foreach (var dir in EnumerateAncestors(startDir, MaxRepoRootProbeLevels))
+        {
+            if (Directory.Exists(Path.Combine(dir, "CJCore")) &&
+                Directory.Exists(Path.Combine(dir, "CJPlug")))
             {
                 return dir;
             }
-
-            var parent = Path.GetDirectoryName(dir);
-            if (parent == dir) break; // 到达根目录
-            dir = parent;
         }
 
-        // 兜底：找不到标志目录时，回退到 5 层向上（兼容旧版 bin 输出路径）
-        return Path.GetFullPath(Path.Combine(startDir, "..", "..", "..", ".."));
+        return null;
     }
 
         

@@ -3,13 +3,13 @@
     组件打包脚本：cjplug-station（本机工位机 CJ.Plug.StationApiServer，独立子目录）。
 
 .DESCRIPTION
-    《（已评审）CJPlug组件拆分与打包链路简化方案-20261212》D2 = B：
-    工位机从 cjplug 载荷拆出，落**独立子目录**，不再与宿主同目录 ——
+    《（已评审）CJPlug组件拆分与打包链路简化方案-20261212》D2 = B / D11 = A：
+    工位机从 cjplug 载荷拆出，落**独立目录**，不再与宿主同目录 ——
     由此消掉「两个工程 publish 到同一目录」的同名 dll 版本覆盖顺序与同名 appsettings.json 胜出顺序两个隐式契约。
 
-    载荷树（相对 -OutputDir）：
+    载荷树（相对 -OutputDir）—— D11 = A：一组件一目录、目录名 = 程序集名：
 
-        Services\<Cfg>\net10.0-station\   ← publish CJ.Plug.StationApiServer
+        CJ.Plug.StationApiServer\   ← publish CJ.Plug.StationApiServer
 
     运行期契约：AppHost `Resources[stationapi].workingDirectory` 指向本目录（出厂配置由
     `cjplug-orchestrator.ps1` 写入；`ServiceRuntime.Resolve` 已支持该字段，AppHost 代码零改）。
@@ -33,7 +33,7 @@ param(
 . (Join-Path $PSScriptRoot 'pack-common.ps1')
 
 $staging = Resolve-OutputDir
-$stationOut = Join-Path $staging "Services\$Configuration\net10.0-station"
+$stationOut = Join-Path $staging 'CJ.Plug.StationApiServer'
 
 Write-PackHeader $ComponentId $staging
 
@@ -54,16 +54,16 @@ Remove-ForeignRuntimeAssets $staging
 
 # ── 正向断言：只列本组件入口 ──
 Assert-Paths $staging @(
-    "Services\$Configuration\net10.0-station\CJ.Plug.StationApiServer.dll",
-    "Services\$Configuration\net10.0-station\CJ.Plug.StationApiServer.exe",
-    "Services\$Configuration\net10.0-station\appsettings.CJ.Plug.StationApiServer.json"
+    "CJ.Plug.StationApiServer\CJ.Plug.StationApiServer.dll",
+    "CJ.Plug.StationApiServer\CJ.Plug.StationApiServer.exe",
+    "CJ.Plug.StationApiServer\appsettings.CJ.Plug.StationApiServer.json"
 )
 
 # ── 负向断言：不得混进宿主 / 执行器 / 已类库化的 UI 组件（防写错 OutputDir 或载荷回潮）──
 Assert-Absent $staging @(
-    "Services\$Configuration\net10.0-station\CJPlug.Server.dll",
-    "Services\$Configuration\net10.0-station\CJ.Plug.ExecuteApp.exe",
-    "Services\$Configuration\net10.0-station\CJ.Plug.AIChat.exe"
+    "CJ.Plug.StationApiServer\CJPlug.Server.dll",
+    "CJ.Plug.StationApiServer\CJ.Plug.ExecuteApp.exe",
+    "CJ.Plug.StationApiServer\CJ.Plug.AIChat.exe"
 ) '工位机载荷不得混入宿主 / 执行器 / 已类库化的 UI 组件'
 
 # ⚠ 根 appsettings.json 是否会被 publish 带出，**至今未实测**（方案 §6 待验证 V1）。

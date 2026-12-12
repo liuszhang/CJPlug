@@ -7,10 +7,10 @@
     本组件仍需**两个 csproj**（AppHost + 管理壳，天生多目录），故不在"一组件一 csproj"的简化范围内，
     只是从大脚本拆成独立薄脚本并改挂 packScript。
 
-    载荷树（相对 -OutputDir）：
+    载荷树（相对 -OutputDir）—— D11 = A：一组件一目录、目录名 = 程序集名：
 
-        CJCore.AspireHost.AppHost\<Cfg>\net10.0\          ← publish AppHost（含 aspire\dcp、aspire\dashboard）
-        CJCore.AppHost.Manager\<Cfg>\net10.0-windows\     ← publish 服务管理壳
+        CJCore.AspireHost.AppHost\   ← publish AppHost（含 aspire\dcp、aspire\dashboard）
+        CJCore.AppHost.Manager\      ← publish 服务管理壳
 
     **出厂配置显式化（D9 = A）**：打包期把随包那份 `appsettings.json` 的 `ServicesDirectory` 与
     `Resources[stationapi].workingDirectory` 写成显式相对路径，让安装布局从"隐式推导公式"变成"一行配置"。
@@ -36,8 +36,8 @@ param(
 . (Join-Path $PSScriptRoot 'pack-common.ps1')
 
 $staging = Resolve-OutputDir
-$appHostOut = Join-Path $staging "CJCore.AspireHost.AppHost\$Configuration\net10.0"
-$managerOut = Join-Path $staging "CJCore.AppHost.Manager\$Configuration\net10.0-windows"
+$appHostOut = Join-Path $staging 'CJCore.AspireHost.AppHost'
+$managerOut = Join-Path $staging 'CJCore.AppHost.Manager'
 
 Write-PackHeader $ComponentId $staging
 
@@ -56,16 +56,16 @@ else {
     Write-Host '  （-SkipPublish：跳过 publish，仅重组装/断言）' -ForegroundColor Yellow
 }
 
-# ── 出厂配置显式化（D9 = A / D2 = B）：只改随包那份 appsettings.json ──────────────────
-# 布局（安装根下）：
-#   <root>\CJCore.AspireHost.AppHost\<Cfg>\net10.0\          ← AppHost 目录（相对路径基准）
-#   <root>\Services\<Cfg>\net10.0\                           ← 宿主（ServicesDirectory）
-#   <root>\Services\<Cfg>\net10.0-station\                   ← 工位机（Resources[stationapi].workingDirectory）
-# 相对 AppHost 目录都是上溯三级（net10.0 → <Cfg> → CJCore.AspireHost.AppHost → <root>）。
+# ── 出厂配置显式化（D9 = A / D2 = B / D11 = A）：只改随包那份 appsettings.json ──────────────────
+# 布局（安装根下，全部平铺，一组件一目录）：
+#   <root>\CJCore.AspireHost.AppHost\    ← AppHost 目录（相对路径基准）
+#   <root>\CJPlug.Server\                ← 宿主（ServicesDirectory）
+#   <root>\CJ.Plug.StationApiServer\     ← 工位机（Resources[stationapi].workingDirectory）
+# 相对 AppHost 目录都是**上溯一级**的同级兄弟。
 $factoryConfigPath = Join-Path $appHostOut 'appsettings.json'
 if (Test-Path -LiteralPath $factoryConfigPath) {
-    $servicesRel = "..\..\..\Services\$Configuration\net10.0"
-    $stationRel = "..\..\..\Services\$Configuration\net10.0-station"
+    $servicesRel = '..\CJPlug.Server'
+    $stationRel = '..\CJ.Plug.StationApiServer'
 
     $json = Get-Content -LiteralPath $factoryConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json
     $json.ServicesDirectory = $servicesRel
@@ -100,14 +100,14 @@ Remove-DebugSymbols $staging
 Remove-ForeignRuntimeAssets $staging
 
 Assert-Paths $staging @(
-    "CJCore.AspireHost.AppHost\$Configuration\net10.0\CJCore.AspireHost.AppHost.dll",
-    "CJCore.AspireHost.AppHost\$Configuration\net10.0\CJCore.AspireHost.AppHost.exe",
-    "CJCore.AspireHost.AppHost\$Configuration\net10.0\aspire\dcp\dcp.exe",
-    "CJCore.AspireHost.AppHost\$Configuration\net10.0\aspire\dashboard\Aspire.Dashboard.exe",
-    "CJCore.AppHost.Manager\$Configuration\net10.0-windows\CJCore.AppHost.Manager.exe"
+    "CJCore.AspireHost.AppHost\CJCore.AspireHost.AppHost.dll",
+    "CJCore.AspireHost.AppHost\CJCore.AspireHost.AppHost.exe",
+    "CJCore.AspireHost.AppHost\aspire\dcp\dcp.exe",
+    "CJCore.AspireHost.AppHost\aspire\dashboard\Aspire.Dashboard.exe",
+    "CJCore.AppHost.Manager\CJCore.AppHost.Manager.exe"
 )
 # 编排壳出厂配置：含 Resources[] 与端口契约，缺了 AppHost 起来但"没有服务"
-Assert-Paths $staging @("CJCore.AspireHost.AppHost\$Configuration\net10.0\appsettings.json")
+Assert-Paths $staging @("CJCore.AspireHost.AppHost\appsettings.json")
 Assert-Clean $staging
 
 Write-PackFooter $ComponentId $staging

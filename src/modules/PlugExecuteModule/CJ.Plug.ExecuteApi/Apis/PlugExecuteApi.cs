@@ -54,13 +54,28 @@ public static class PlugExecuteApi
                 //   旧写法落到 02.Publish\CJ.Plug.ExecuteApp，永远找不到 —— 此前该端点从未被真实调用过故未暴露。
                 //   这里改成**候选探测**而非再次硬推目录层级：目录布局随打包方式（Debug/Release/05.Release）变化，
                 //   逐个试比赌一个相对路径可靠。
+                // ⚠ D11 = A（2026-12-12《CJPlug 组件拆分与打包链路简化方案》）：交付布局全部压平为
+                //   「一组件一目录、目录名 = 程序集名」⇒ 宿主在 <根>\CJPlug.Server\、执行器在
+                //   <根>\CJ.Plug.ExecuteApp\，下面 ①~④ 四条历史候选**全部失效**，必须补平铺候选（排在最前）。
                 var hostDir = AppContext.BaseDirectory;
                 var configuredRoot = configuration.GetValue<string>("StandaloneExecute:AppPath");
 
-                var candidates = new List<string>();
+                var candidates = new List<string>
+                {
+                    // ⓪ 平铺安装形态（D11 = A）：<根>\CJ.Plug.ExecuteApp\CJ.Plug.ExecuteApp.exe
+                    Path.GetFullPath(Path.Combine(hostDir, "..", "CJ.Plug.ExecuteApp", "CJ.Plug.ExecuteApp.exe")),
+                };
+                if (!string.IsNullOrWhiteSpace(configuredRoot))
+                {
+                    // ⓪b 配置根下的平铺形态（StandaloneExecute:AppPath 指向安装根时）
+                    candidates.Add(Path.GetFullPath(Path.Combine(configuredRoot, "CJ.Plug.ExecuteApp", "CJ.Plug.ExecuteApp.exe")));
+                    // ⓪c 配置根直接就是执行器目录
+                    candidates.Add(Path.GetFullPath(Path.Combine(configuredRoot, "CJ.Plug.ExecuteApp.exe")));
+                }
+
                 foreach (var config in new[] { "Debug", "Release" })
                 {
-                    // ① 同层兄弟（当前 BaseOutputPath 布局）
+                    // ① 同层兄弟（02.Publish\Services 布局）
                     candidates.Add(Path.Combine(hostDir, "..", "net10.0-windows", "CJ.Plug.ExecuteApp.exe"));
                     // ② 配置的 AppPath 根目录
                     if (!string.IsNullOrWhiteSpace(configuredRoot))
