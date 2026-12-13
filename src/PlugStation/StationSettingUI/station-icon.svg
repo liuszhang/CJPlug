@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 寸金图站工具（StationSettingUI / 图站管理工具）应用图标源文件
+     设计口径：与「寸金 AI 助手」同一家族——深蓝磁贴 + 白色主体 + 金色强调色（#F5B800）。
+     图形语义：显示器（站 / 工作站）+ 屏内金色图元（日 + 山，即「图」）。
+     替换原先的 Edge 占位图（文件名沿用以避免改动 csproj / XAML 引用：edge.ico）。
+     渲染：先出 1024 母版（Edge/Chromium 渲染），再按各档尺寸重采样。 -->
+<svg width="512" height="512" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0.35" y2="1">
+      <stop offset="0" stop-color="#163B86"/>
+      <stop offset="1" stop-color="#0A1F47"/>
+    </linearGradient>
+    <!-- 顶部微高光：渐变到透明，避免出现硬边弧线 -->
+    <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.10"/>
+      <stop offset="0.42" stop-color="#FFFFFF" stop-opacity="0.02"/>
+      <stop offset="0.55" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <clipPath id="tile">
+      <rect x="0" y="0" width="512" height="512" rx="112"/>
+    </clipPath>
+  </defs>
+  <rect x="0" y="0" width="512" height="512" rx="112" fill="url(#bg)"/>
+  <rect x="0" y="0" width="512" height="320" fill="url(#sheen)" clip-path="url(#tile)"/>
+  <rect x="100" y="104" width="312" height="232" rx="38" fill="#FFFFFF"/>
+  <rect x="132" y="136" width="248" height="168" rx="18" fill="url(#bg)"/>
+  <circle cx="196" cy="188" r="25" fill="#F5B800"/>
+  <path d="M150,286 L214,220 L258,264 L288,238 L342,286 Z" fill="#F5B800"/>
+  <rect x="230" y="336" width="52" height="44" fill="#FFFFFF"/>
+  <rect x="162" y="380" width="188" height="30" rx="15" fill="#FFFFFF"/>
+</svg>

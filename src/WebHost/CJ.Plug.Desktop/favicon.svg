@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 寸金插件管理工具（CJ.Plug.Desktop / 智能插件管理工具）应用图标源文件
+     设计口径：与「寸金 AI 助手」同一家族——深蓝磁贴 + 白色主体 + 金色强调色（#F5B800）。
+     图形语义：2×2 模块网格，右上为金色模块 = 可插拔的「插件」模块被装入管理台。
+     小尺寸（16/24/32）仍可辨识：纯几何、无描边、无细碎细节；磁贴四角为负空间。
+     渲染：先出 1024 母版（Edge/Chromium 渲染），再按各档尺寸重采样生成 favicon.ico。 -->
+<svg width="512" height="512" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0.35" y2="1">
+      <stop offset="0" stop-color="#163B86"/>
+      <stop offset="1" stop-color="#0A1F47"/>
+    </linearGradient>
+    <!-- 顶部微高光：渐变到透明，避免出现硬边弧线 -->
+    <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.10"/>
+      <stop offset="0.42" stop-color="#FFFFFF" stop-opacity="0.02"/>
+      <stop offset="0.55" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <clipPath id="tile">
+      <rect x="0" y="0" width="512" height="512" rx="112"/>
+    </clipPath>
+  </defs>
+  <rect x="0" y="0" width="512" height="512" rx="112" fill="url(#bg)"/>
+  <rect x="0" y="0" width="512" height="320" fill="url(#sheen)" clip-path="url(#tile)"/>
+  <rect x="106" y="106" width="138" height="138" rx="32" fill="#FFFFFF"/>
+  <rect x="268" y="106" width="138" height="138" rx="32" fill="#F5B800"/>
+  <rect x="106" y="268" width="138" height="138" rx="32" fill="#FFFFFF"/>
+  <rect x="268" y="268" width="138" height="138" rx="32" fill="#FFFFFF"/>
+</svg>
