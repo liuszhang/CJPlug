@@ -323,7 +323,7 @@ builder.AddElsaServicesForApi();
 
 // ===== 2026-10-29《CJPlug 服务架构简化》第二轮（C 档）：Blazor Web 宿主并入本进程 =====
 // 原 CJ.Plug.HostWebServer 是独立进程（5066）。现在它的全部 DI 注册搬到这里，
-// 请求管道由下方 MapPlugWebHost() / MapPlugWebRazorComponents() 接入同一张路由表。
+// 请求管道由下方 MapPlugStaticAssets() / MapPlugWebHost() / MapPlugWebRazorComponents() 接入同一张路由表。
 //
 // ⚠ Elsa 现在是「同进程双栈」：
 //   AddElsaServicesForApi()  —— 引擎（AddElsa + WorkflowManagement/Runtime 的 EF store，本进程自执行）
@@ -467,6 +467,16 @@ app.UseSwaggerUi();
 // Configure the HTTP request pipeline.
 app.UseExceptionHandler();
 
+// ===== 响应压缩 + 静态文件（2026-12-28 对齐 CJOntology.Web/Composition/HostPipelineComposition.cs）=====
+// 顺序硬要求：UseResponseCompression() → MapPlugStaticAssets() → UseAuthentication() → UseRouting()。
+//   · 压缩在最外层包住静态文件与动态响应，Content-Encoding 与实际压缩体由同一中间件产出；
+//   · 静态中间件在路由前短路，/_framework/blazor.web.js 由标准 UseStaticFiles() 供给，
+//     退役原 MapBlazorFrameworkAssets() 补丁端点（该端点曾标 br 头却送 gzip(stored) 体，
+//     Chrome 报 ERR_CONTENT_DECODING_FAILED ⇒ window.Blazor undefined ⇒ 登录页按钮无事件）。
+// 注：/webFiles、/plugconfig 原本也不在 NeedsIdentity 内，前移不产生新的匿名暴露面。
+app.UseResponseCompression();
+app.MapPlugStaticAssets();
+
 // Phase 4：端口级路由闸门。
 //   2026-10-29 第二轮（单端口收敛）后**已停用** —— 只剩一个端口时端口不再具备区分能力，
 //   安全边界回落到路径（CJPlug 本来无鉴权，不构成能力降级）。类保留，便于回退到多端口形态。
@@ -519,9 +529,10 @@ app.UseWhen(
 app.UseAntiforgery();
 app.UseWebSockets(); // 添加 WebSocket 支持 (VNC/SSH 代理)
 
-// ===== Web 宿主的中间件 + 端点（静态文件 / OutputCache / 静态资源 / CJCore 管理端点 / 远程桌面 API）=====
-// ⚠ 必须在第一个业务 Map 之前调用：内部含 UseStaticFiles / UseOutputCache 两个中间件，
+// ===== Web 宿主的中间件 + 端点（OutputCache / CJCore 管理端点 / 远程桌面 API）=====
+// ⚠ 必须在第一个业务 Map 之前调用：内部含 UseOutputCache 中间件，
 //   若在 Map 之后调用，中间件会被插到自动追加的 UseEndpoints 之后而失效。
+//   UseOutputCache 依赖端点元数据，故留在 UseRouting() 之后；静态文件已前移至 MapPlugStaticAssets()。
 app.MapPlugWebHost();
 
 //添加各模块的注入端点

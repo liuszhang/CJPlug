@@ -180,6 +180,24 @@ public static class WebHostStartup
 
         services.AddOutputCache();
 
+        // ── 响应压缩（对齐 CJOntology.Web/Composition/CoreServicesComposition.cs）──
+        // Brotli 优先、Gzip 兜底，只压动态文本；octet-stream（导出/下载）不压。
+        // 必须与 Program.cs 里的 UseResponseCompression() 成对出现，且后者要早于静态文件与路由：
+        // 由同一个中间件统一负责协商与压缩，避免 Content-Encoding 与实际压缩体错配
+        // （2026-12-28 三员登录页「点登录无反应」即 /_framework/blazor.web.js 标 br 头却送 gzip 体，
+        //   Chrome 报 ERR_CONTENT_DECODING_FAILED ⇒ window.Blazor undefined ⇒ 按钮无事件）。
+        services.AddResponseCompression(options =>
+        {
+            options.EnableForHttps = true;
+            options.MimeTypes =
+            [
+                "text/html", "text/plain", "text/css", "text/xml",
+                "application/json", "application/xml",
+                "application/javascript", "text/javascript",
+                "application/wasm"
+            ];
+        });
+
         // 其他服务配置
         services.ConfigOtherServices();
 
@@ -443,14 +461,20 @@ public static class WebHostStartup
     }
 
     /// <summary>
-    /// 注册 Web 宿主的中间件与除 Razor 根组件之外的端点。
+    /// 注册静态文件管线（WebRoot / /webFiles / /plugconfig + 静态资产清单）。
     /// <para>
-    /// ⚠ <b>调用位置有约束</b>：必须在 <c>UseRouting()</c> / <c>UseAuthentication()</c> /
-    /// <c>UseAntiforgery()</c> 之后、<c>MapPlugWebRazorComponents()</c> 之前调用。
-    /// 内部会依次执行 <c>UseStaticFiles</c> → <c>UseOutputCache</c> → <c>MapStaticAssets</c> → 各类端点。
+    /// ⚠ <b>调用位置有约束</b>（2026-12-28 按 CJOntology.Web 同构根治）：
+    /// 必须在 <c>UseResponseCompression()</c> 之后、<c>UseRouting()</c> 之前调用。
+    /// 且 <c>MapStaticAssets()</c> 必须排在 <c>UseStaticFiles()</c> 之前 —— 前者会把静态资产清单
+    /// 挂进 <c>WebRootFileProvider</c>，而后者在构造中间件时就取走该 provider
+    /// （对齐 CJOntology.Web/Composition/HostPipelineComposition.cs 的 OutputStaticWebAssets 注释）。
+    /// </para>
+    /// <para>
+    /// 本方法取代原 <c>MapBlazorFrameworkAssets()</c> 补丁端点：<c>/_framework/blazor.web.js</c>
+    /// 由标准静态管线服务，压缩头与实际压缩体统一由外层 <c>UseResponseCompression()</c> 产出。
     /// </para>
     /// </summary>
-    public static WebApplication MapPlugWebHost(this WebApplication app)
+    public static WebApplication MapPlugStaticAssets(this WebApplication app)
     {
         // 1. 判断当前操作系统并定义基础路径
         var isWindows = RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
@@ -475,6 +499,9 @@ public static class WebHostStartup
 
         Console.WriteLine($"Base Web Path: {baseWebFilePath}");
 
+        // 先挂清单再构造 UseStaticFiles()：让物理 wwwroot 缺席时仍由清单供给 _content / _framework。
+        app.MapStaticAssets();
+
         app.UseStaticFiles();
         app.UseStaticFiles(new StaticFileOptions
         {
@@ -492,23 +519,21 @@ public static class WebHostStartup
             });
         }
 
+        return app;
+    }
+
+    /// <summary>
+    /// 注册 Web 宿主的中间件与除 Razor 根组件之外的端点。
+    /// <para>
+    /// ⚠ <b>调用位置有约束</b>：静态文件与响应压缩已前移至 <see cref="MapPlugStaticAssets"/>，
+    /// 本方法必须在 <c>UseRouting()</c> / <c>UseAntiforgery()</c> 之后、
+    /// <c>MapPlugWebRazorComponents()</c> 之前调用；内部执行 <c>UseOutputCache</c> → 各类端点。
+    /// <c>UseOutputCache()</c> 刻意留在 <c>UseRouting()</c> 之后：其缓存策略依赖端点元数据。
+    /// </para>
+    /// </summary>
+    public static WebApplication MapPlugWebHost(this WebApplication app)
+    {
         app.UseOutputCache();
-
-        app.MapStaticAssets();
-
-        // ===== Blazor 框架资产显式端点（2026-10-30 故障修复） =====
-        // 病因：本宿主的 UseStaticFiles() 注册在 UseRouting() **之后**（Program.cs 的 app.UseRouting()
-        //   早于本方法的调用），实测物理 wwwroot 一律取不到——新建一个 wwwroot/__probe.txt 请求回来
-        //   也是首页 HTML；而 wwwroot/_framework 里的资产**不在** MapStaticAssets 的清单里
-        //   （Debug/Release 两份 staticwebassets.endpoints.json 的 _framework 条目数均为 0）。
-        //   两头都不管 ⇒ GET /_framework/blazor.web.js 落到 Blazor fallback 返回首页 HTML
-        //   ⇒ 浏览器报 "Unexpected token '<'"、window.Blazor 始终 undefined
-        //   ⇒ 整站 **按钮有外观、无事件**（三员登录页点「登录」完全没反应即此故障）。
-        // 处置（本次选定：不动既有中间件顺序，零副作用）：把 Blazor 运行时真正用到的几个文件
-        //   用**端点**直接吐出去，白名单 + 防目录穿越；文件源按 内容根 wwwroot → 基目录 wwwroot 两级兜底。
-        // 技术债：根治应把静态中间件整体挪到 UseRouting() 之前（CJOntology.Web 就是该顺序且实测正常），
-        //   但那要回归认证 / 防伪造 / 网关的中间件事前依赖，另行立项。
-        app.MapBlazorFrameworkAssets();
 
         // P5：身份与权限端点 —— MapCJCoreThreeRoleAdmin() 一行映射 10 组：
         //   认证基座（api/three-role/account: login/logout/cookie/jwt/refresh）

@@ -2,13 +2,14 @@
 
 ## 为什么必须有
 
-`CJ.Plug.HostWebServer/Shell/BlazorFrameworkAssetsEndpoints.cs`（2026-10-30 线上故障修复）把
-`/_framework/blazor.web.js` 一类请求挂成端点，**文件源是物理 `wwwroot/_framework/`**
-（候选根：`cwd/wwwroot/_framework` → `AppContext.BaseDirectory/wwwroot/_framework`）。
+2026-12-28 起改由 **标准静态管线**供给：`Program.cs` 在 `UseResponseCompression()` 之后、
+`UseRouting()` 之前调用 `MapPlugStaticAssets()`，其内部 `MapStaticAssets()` + `UseStaticFiles()`
+服务物理 `wwwroot/_framework/`（同构对齐 `CJOntology.Web/Composition/HostPipelineComposition.cs`）。
+原 `BlazorFrameworkAssetsEndpoints.cs` 补丁端点已删除 —— 它曾造成 `Content-Encoding: br` 头
+与 gzip(stored) 响应体错配，`window.Blazor` 未加载（三员登录页点「登录」无反应）。
 
-两条供给路径都不覆盖它：
-- `MapStaticAssets()` 的清单里没有 `_framework` 条目（实测 `*.staticwebassets.endpoints.json` 命中数为 0，Debug/Release 都一样）；
-- .NET SDK 不会为「宿主是 `Sdk.Web` 类库 + 唯一 exe 宿主」这种形态自动把框架 JS 落到 `wwwroot`。
+SDK 不会为「宿主是 `Sdk.Web` 类库 + 唯一 exe 宿主」这种形态自动把框架 JS 落到 `wwwroot`；
+`.br` / `.gz` 同版本预压缩文件一并保留，供静态协商与压缩层使用。
 
 缺了它们的表现是**整站有外观、无事件**（浏览器 `Unexpected token '<'`、`window.Blazor` 恒 undefined）。
 2026-10-31《CJPlug 打包按 CJOntology 口径重设计》把载荷改成纯 publish 产出后，

@@ -326,8 +326,8 @@ switch ($Component) {
             "Services\$Configuration\net10.0\CJPlug.Server.dll",
             "Services\$Configuration\net10.0\CJPlug.Server.exe",
             "Services\$Configuration\net10.0\appsettings.json",
-            # Blazor 运行时资产：由 BlazorFrameworkAssetsEndpoints 从物理 wwwroot/_framework 吐出。
-            # SDK 不产出它们（清单里 _framework 条目数为 0），必须靠源码随包（见该目录 README）；
+            # Blazor 运行时资产：由标准静态管线 UseStaticFiles()（MapPlugStaticAssets）从物理 wwwroot/_framework 供给。
+            # SDK 不产出它们，必须靠源码随包（见该目录 README）；
             # 缺了下场就是"整站有外观、无事件"，所以钉成硬断言。
             "Services\$Configuration\net10.0\wwwroot\_framework\blazor.web.js",
             "Services\$Configuration\net10.0\wwwroot\_framework\blazor.server.js",
