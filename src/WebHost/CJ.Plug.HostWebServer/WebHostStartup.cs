@@ -414,13 +414,17 @@ public static class WebHostStartup
             o.AccessRoles = ["system_admin"];
             o.ShowAppBarButton = false;   // CJPlug 已有自己的对话入口，不重复挂 AppBar 按钮
         });
-        // 摘除 CJCore 伞项目附带的两项 UI 登记：CJPlug 已有 /LlmConfig 页面与菜单（经适配层读同一真源），
-        //   且刻意不引入「数据」模块页（沿用 P4 只引 Data.Api 的原口径）。
+        // 替换 CJCore 伞项目附带的 LLM 菜单登记：S0→S6 清理已删旧 /LlmConfig 页与菜单，
+        //   唯一真源 = CJCore /llm-config；只把菜单 GroupName 从「系统」归一到「管理」（PlugLlmUiMenuService），
+        //   不新增菜单组、不重复注册 IModuleAccessDeclaration（AddCJCoreLLM 已 Declare("llm-config")）。
+        //   同时刻意不引入「数据」模块页（沿用 P4 只引 Data.Api 的原口径）。
         foreach (var d in services
                      .Where(d => d.ServiceType == typeof(CJCore.Framework.Abstractions.IMenuService)
                               && d.ImplementationType == typeof(CJCore.Modules.LLM.LLMUiMenuService))
                      .ToArray())
             services.Remove(d);
+        services.AddSingleton<CJCore.Framework.Abstractions.IMenuService,
+                              CJ.Plug.HostWebServer.SystemConfig.PlugLlmUiMenuService>();
         foreach (var d in services
                      .Where(d => d.ServiceType == typeof(CJCore.Framework.Abstractions.IModule)
                               && d.ImplementationType == typeof(CJCore.Modules.Data.DataUiModule))
@@ -452,6 +456,18 @@ public static class WebHostStartup
         services.AddSingleton<CJ.Plug.HostWebServer.Agent.Scenarios.KnowledgeChatAgent>();
         services.AddSingleton<CJ.Plug.HostWebServer.Agent.Scenarios.StationOpsAgent>();
         services.AddSingleton<CJ.Plug.HostWebServer.Agent.Scenarios.PlugScenarioAgentRegistry>();
+        // P2（2026-12-29）：CJCore Agent 配置中心通用壳适配；四表真源与 D3=B 审批闭环不变。
+        CJCore.Agent.Config.UI.AgentConfigUiModuleExtensions.AddCJCoreAgentConfigUI(services, o =>
+        {
+            o.Title = "Agent 配置中心";
+            o.Description = "单一真相 PlugAgentProfiles · 统一执行链 LLMAgentBase";
+        });
+        services.AddSingleton<CJCore.Agent.Config.Abstractions.IAgentConfigCenterStore,
+                              CJ.Plug.HostWebServer.Agent.Config.PlugAgentConfigCenterStoreAdapter>();
+        services.AddSingleton<CJCore.Agent.Config.Abstractions.IAgentConfigCenterCapabilities,
+                              CJ.Plug.HostWebServer.Agent.Config.PlugAgentConfigCenterCapabilities>();
+        services.AddSingleton<CJCore.Agent.Config.Abstractions.IAgentConfigChatRunner,
+                              CJ.Plug.HostWebServer.Agent.Config.PlugAgentConfigChatRunner>();
         services.AddSingleton<CJCore.Framework.Abstractions.IMenuService,
                               CJ.Plug.HostWebServer.Agent.PlugAgentConfigMenuService>();
         foreach (var (key, name) in new[]

@@ -75,6 +75,9 @@
     <ProjectReference Include="..\..\..\..\CJCore\src\Modules\LLM\CJCore.Modules.LLM\CJCore.Modules.LLM.csproj" />
     <!-- S1（2026-12-29）：AddCJCoreLicense / MapCJCoreLicense / ILicenseProductProfile（.lic 设备许可唯一真源） -->
     <ProjectReference Include="..\..\..\..\CJCore\src\Modules\License\CJCore.Modules.License\CJCore.Modules.License.csproj" />
+    <!-- P2（2026-12-29）：Agent 配置中心通用壳（CJCore 框架层）+ 宿主内 8 方法契约 -->
+    <ProjectReference Include="..\..\..\..\CJCore\src\Modules\Agent\CJCore.Agent.Config.Abstractions\CJCore.Agent.Config.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\..\CJCore\src\Modules\Agent\CJCore.Agent.Config.UI\CJCore.Agent.Config.UI.csproj" />
     <!-- P8.3.1：平台默认模型的来源（AskAI 页面同一份配置，不另建模型配置真理源）。 -->
   </ItemGroup>
 

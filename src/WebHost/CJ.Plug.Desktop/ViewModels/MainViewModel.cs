@@ -115,7 +115,7 @@ public partial class MainViewModel : ObservableObject
         MenuItems.Add(new MenuItemViewModel
         {
             Name = "LLM配置",
-            Url = "http://localhost:5066/LlmConfig?hideMenu=true&title=%E5%B7%A5%E5%85%B7%E6%B5%81%E7%A8%8B%E7%BC%96%E6%8E%92",
+            Url = "http://localhost:5066/llm-config?hideMenu=true&title=%E5%B7%A5%E5%85%B7%E6%B5%81%E7%A8%8B%E7%BC%96%E6%8E%92",
             Icon = "\u2693"
         });
 

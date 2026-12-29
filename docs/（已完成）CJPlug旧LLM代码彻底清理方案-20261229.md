@@ -155,3 +155,26 @@ CJPlug/src/Core/CJ.Plug.ApiClient/ApiClients/MainApiClient_DeepSeekApiClient.cs
 - CDP 驱 Blazor/Radzen 输入框不能用 JS `Event('input')` 合成（按钮保持 `rz-state-disabled`）；须用 `Input.insertText` + `Input.dispatchKeyEvent`（真实输入事件）才能触发双向绑定。
 - `CJPlug` 是根仓的 git submodule，全仓检索与 `git ls-files` 须在 `CJPlug/` 子仓内执行，在根仓会报 `pathspec is in submodule`。
 - `CJCore.LLM.Abstractions` 在 `UnitTestPage.csproj` 的相对引用为 5 级 `..`（`modules/UnitTestModule/CJ.Plug.UnitTest` → 仓根），3/4 级均找不到命名空间。
+
+## 9. 遗留修复：LLM 配置菜单与桌面死链（2026-12-29，彦祖选 A；仅编码）
+
+| 文件 | 旧值 → 新值 | 效果 |
+|---|---|---|
+| `CJ.Plug.HostWebServer/SystemConfig/PlugLlmUiMenuService.cs`（新增 35 行） | 无 → 替换 CJCore `LLMUiMenuService`：`Href=/llm-config`、`Text=LLM 配置`、`GroupName=管理`、`Order=80`、`AccessKey=llm-config` | 管理组恢复入口，不新增「系统」组、不造端点 |
+| `CJ.Plug.HostWebServer/WebHostStartup.cs` | 仅 `services.Remove(LLMUiMenuService)`（S0→S6 删旧 `/LlmConfig` 后漏补回）→ remove 后注册 `PlugLlmUiMenuService` | 菜单唯一登记；`IModuleAccessDeclaration("llm-config")` 由 `AddCJCoreLLM` 的 `Declare` 提供，不重复声明 |
+| `CJ.Plug.Desktop/ViewModels/MainViewModel.cs:118` | `http://localhost:5066/LlmConfig?...` → `http://localhost:5066/llm-config?...` | 桌面「LLM配置」不再指向已下线路由 |
+
+静态校验：菜单项四字段齐备、`{}` 配平、启动装配 remove+replace 成对、桌面旧链接清零。
+
+### 9.1 实机构建与 CDP 验收（2026-12-29 18:23~18:27，彦祖授权）
+
+按铁律停 `CJPlug.Server.dll`（PID 23180）后构建：`CJPlug.Server` Release **0 错误**（仅适配器 1 条历史 `CS8603` 警告）、`CJ.Plug.Desktop` Release **0 错误 0 警告**；起服 5066 后 5066/7660 均 **200**，宿主日志 0 未处理异常 / 0 `MASS-ARCHIVE-BLOCKED`。
+
+| 判据 | 实测 |
+|---|---|
+| 侧栏菜单 | 「管理」组内出现「LLM 配置」，`href=llm-config`（唯一登记） |
+| `/llm-config` CDP | 渲染真实 CJCore 配置页：「LLM 配置管理 / 当前: Ollama（本地） / qwen3:4b」、供应商列表、模型配置、MCP Server 配置；`is404=false`、`noAccess=false`、17 卡片 / 4 输入框 |
+| `/admin/agent-config` 回归 | 通用壳 CDP PASS：6 卡片、列表 6 项、搜索 `3 / 6`、提示词抽屉含真实 `System Prompt`；0 JS 异常、0 HTTP≥400 |
+| 桌面死链 | 静态断言 `/LlmConfig?` 清零、唯一 `/llm-config?` |
+
+**未 commit / 未 push。**
