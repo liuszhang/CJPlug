@@ -52,7 +52,9 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IModuleBusinessDbConfig,  StationManageDbConfig>();
 
         services.AddScoped<IStationConfigService, StationConfigService>();
-        services.AddScoped<IStationManageService, StationManageService>();
+        services.AddScoped<StationManageService>();
+        services.AddScoped<IStationManageService>(sp => sp.GetRequiredService<StationManageService>());
+        services.AddScoped<IStationOnlineStateWriter>(sp => sp.GetRequiredService<StationManageService>());
 
         services.AddHttpClient<IStationManageApiClient, StationManageApiClient>(client =>
         {

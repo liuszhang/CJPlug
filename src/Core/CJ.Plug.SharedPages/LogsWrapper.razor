@@ -56,12 +56,28 @@
                 </MudTooltip>
 
 
-                @* <MudSpacer />
-                <MudTextField T="string" Variant="Variant.Outlined" Margin="Margin.Dense" Placeholder="搜索日志内容" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" IconSize="Size.Medium"></MudTextField>
- *@
+                <MudTooltip Text="@(wrapLinesToggle ? "切回单行省略" : "换行显示全文")">
+                    <MudToggleIconButton Size="Size.Small"
+                                         Icon="@Icons.Material.Filled.WrapText"
+                                         Color="@Color.Default"
+                                         Toggled="@wrapLinesToggle"
+                                         ToggledChanged="OnWrapToggled"
+                                         ToggledIcon="@Icons.Material.Filled.WrapText"
+                                         ToggledColor="@Color.Primary" />
+                </MudTooltip>
+
+                <MudTextField @bind-Value="keyword"
+                              T="string"
+                              Variant="Variant.Text"
+                              Margin="Margin.Dense"
+                              Immediate="true"
+                              Clearable="true"
+                              Placeholder="筛选关键字"
+                              Style="flex:1 1 80px;min-width:0;" />
+
                 </MudStack>
                 <VerticalPercentWell SplitterPanelPercent="HeightPercent" HeightStyle="flex:1 1 auto;min-height:0;max-height:100%;">
-                    <ExecuteLogs _items="_items" ShowInfo="@(!hideInfo)" ShowWarning="@(!hideWarning)" ShowError="@(!hideError)" Compact="@Compact"></ExecuteLogs>
+                    <ExecuteLogs _items="_items" ShowInfo="@(!hideInfo)" ShowWarning="@(!hideWarning)" ShowError="@(!hideError)" Compact="@Compact" Keyword="@keyword" WrapLines="@wrapLinesOverride"></ExecuteLogs>
                 </VerticalPercentWell>
             </div>
         </ChildContent>
@@ -88,14 +104,29 @@
     private bool hideWarning { get; set; } = false;
     private bool hideError { get; set; } = false;
 
+    /// <summary>关键字筛选（匹配日志内容与来源，忽略大小写）。</summary>
+    private string keyword { get; set; } = string.Empty;
+
+    /// <summary>null = 沿用调用点默认换行行为；点击开关后显式覆盖。</summary>
+    private bool? wrapLinesOverride;
+    private bool wrapLinesToggle;
+    private bool wrapToggleInitialized;
+
     private List<LogModel> _items = new List<LogModel>();
 
     protected override async Task OnParametersSetAsync()
     {
-        // if (string.IsNullOrEmpty(TabName))
-        // {
-        //     TabName = $"全局日志";
-        // }
+        if (!wrapToggleInitialized)
+        {
+            wrapLinesToggle = !Compact;
+            wrapToggleInitialized = true;
+        }
+    }
+
+    private void OnWrapToggled(bool value)
+    {
+        wrapLinesToggle = value;
+        wrapLinesOverride = value;
     }
 
     private async Task ClearLogs()

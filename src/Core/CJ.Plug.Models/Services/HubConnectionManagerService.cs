@@ -2,6 +2,7 @@ using CJ.Plug.Models.Contracts;
 using CJ.Plug.Models.LogModels;
 using CJ.Plug.Models.Shared;
 using Microsoft.AspNetCore.SignalR.Client;
+using Microsoft.Extensions.DependencyInjection;
 using System.Text.Json;
 
 public class HubConnectionManagerService: IHubConnectionManager
@@ -15,6 +16,23 @@ public class HubConnectionManagerService: IHubConnectionManager
 
     /// <summary>串行化 Start/Stop，防止「构造期重试」与「外部 ConnectAsync」并发撞状态机。</summary>
     private readonly SemaphoreSlim _connectGate = new(1, 1);
+    private readonly object _stationLock = new();
+    private IServiceScopeFactory? _scopeFactory;
+
+    /// <summary>图站状态变更事件（ip, status, toolsRootPath）。订阅方只依赖本 Singleton，不再直接挂 /mainHub 连接监听。</summary>
+    public event Action<string, string, string>? StationStatusChanged;
+
+    /// <summary>当前在线图站 URL 快照（线程安全）。</summary>
+    public IReadOnlyList<string> OnlineStationSnapshot
+    {
+        get { lock (_stationLock) return StationList.ToList(); }
+    }
+
+    /// <summary>宿主编排完成后挂载 Scope 工厂；未挂载时 StatusInfo 仅更新内存，不写库（跨宿主零回归）。</summary>
+    public void AttachScopeFactory(IServiceScopeFactory scopeFactory)
+    {
+        _scopeFactory = scopeFactory ?? throw new ArgumentNullException(nameof(scopeFactory));
+    }
 
     // 首次连接的重试节奏（0s、2s、5s、10s；第 0 次立即尝试）
     private static readonly TimeSpan[] RetryDelays =
@@ -53,15 +71,20 @@ public class HubConnectionManagerService: IHubConnectionManager
             return Task.CompletedTask;
         };
 
+        // StatusInfo 唯一订阅归属：统一维护内存在线集合、广播给页面/对话框、用独立 Scope 持久化。
+        //   禁止 Scoped 业务服务 Remove/On 本事件，也禁止捕获请求期 Scoped DbContext（回调发生在请求 Scope 之外）。
         _hubConnection.On<string, string, string>("StatusInfo", (ip, status, toolsRootPath) =>
         {
-            //var TextValue = $"[客户端收到消息]图站地址：{ip}，状态：{status}";
-            StationList.Add(ip);
-            //Console.WriteLine(TextValue);
-            var HashTextValues = new HashSet<string>(StationList);
-            StationList = HashTextValues.ToList();
-            //_httpHostIp.ToolAgentHostIps = HashTextValues.ToList();
-            //HttpHostIp.ToolAgentHostIps.Add("http://" + ip);
+            lock (_stationLock)
+            {
+                StationList = new HashSet<string>(StationList) { ip }.ToList();
+            }
+
+            StationStatusChanged?.Invoke(ip, status, toolsRootPath);
+
+            var scopeFactory = _scopeFactory;
+            if (scopeFactory != null)
+                _ = PersistStationStatusAsync(scopeFactory, ip, status, toolsRootPath);
         });
 
         // ⚠ 构造函数不能 await，所以这里显式等首次连接的真实结果、再按结果打印日志。
@@ -74,6 +97,21 @@ public class HubConnectionManagerService: IHubConnectionManager
     private static void LogHub(string message) => Console.WriteLine($"[HUB] {message}");
 
     private static string Describe(Exception? error) => error?.Message ?? "无异常信息";
+
+    private static async Task PersistStationStatusAsync(
+        IServiceScopeFactory scopeFactory, string ip, string status, string toolsRootPath)
+    {
+        try
+        {
+            using var scope = scopeFactory.CreateScope();
+            var stationService = scope.ServiceProvider.GetRequiredService<IStationOnlineStateWriter>();
+            await stationService.UpsertOnlineStationAsync(ip, status, toolsRootPath);
+        }
+        catch (Exception ex)
+        {
+            LogHub($"StatusInfo 持久化失败：{Describe(ex)}");
+        }
+    }
 
     /// <summary>
     /// 串行化 <c>StartAsync</c>。

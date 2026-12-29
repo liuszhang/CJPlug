@@ -2,6 +2,7 @@
 @* P5.5 第二批：业务页面「仅登录」底线 *@
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @attribute [CJCore.Framework.Abstractions.ModuleAccess("plug-station", "*")]
+@implements IDisposable
 <PageTitle>图站管理</PageTitle>
 
 @using CJ.Plug.Models.Station
@@ -26,20 +27,30 @@
     /// </summary>
     public string? SelectedStationIp { get; set; }
 
+    protected override void OnInitialized()
+    {
+        // 只订阅 Singleton 状态源，不再直接挂 /mainHub 连接监听（避免被 Scoped 服务 Remove 清掉）
+        HubConnectionManagerService.StationStatusChanged += OnStationStatusChanged;
+    }
+
+    private void OnStationStatusChanged(string ip, string status, string toolsRootPath)
+    {
+        _ = InvokeAsync(async () =>
+        {
+            await ProcessStationList(ip, toolsRootPath);
+            StateHasChanged();
+        });
+    }
+
+    public void Dispose()
+    {
+        HubConnectionManagerService.StationStatusChanged -= OnStationStatusChanged;
+    }
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (firstRender)
         {
-            HubConnectionManagerService._hubConnection.On<string, string, string>("StatusInfo", (ip, status, toolsRootPath) =>
-              {
-                  InvokeAsync(async () =>
-                  {
-                      Console.WriteLine(ip);
-                      Console.WriteLine(toolsRootPath);
-                      await ProcessStationList(ip, toolsRootPath);
-                      StateHasChanged();
-                  });
-              });
             await GetStationStatus();
         }
     }
@@ -58,7 +69,8 @@
         if (existingStation != null)
         {
             existingStation.IsStarted = true;
-            existingStation.StationBasePath = toolsRootPath;
+            if (!string.IsNullOrEmpty(toolsRootPath))
+                existingStation.StationBasePath = toolsRootPath;
         }
         else
         {
@@ -88,7 +100,8 @@
             if (existingStation != null)
             {
                 existingStation.IsStarted = true;
-                existingStation.StationBasePath = toolsRootPath;
+                if (!string.IsNullOrEmpty(toolsRootPath))
+                    existingStation.StationBasePath = toolsRootPath;
             }
         }
 
@@ -107,9 +120,15 @@
 
     private async Task GetStationStatus()
     {
-        AllStations = await StationManageApiClient.GetAllStationsAsync() ?? new List<Station>();
-        OnlineStations.Clear();
         await HubConnectionManagerService.ConnectAsync();
         await HubConnectionManagerService.InvokeAsync<string>("TellMeStatus", null);
+
+        AllStations = await StationManageApiClient.GetAllStationsAsync() ?? new List<Station>();
+        OnlineStations.Clear();
+        // 按 Singleton 在线快照恢复内存在线标记与在线列表（DB 的 IsStarted/IsOnline 已由统一回调维护）
+        foreach (var ip in HubConnectionManagerService.OnlineStationSnapshot)
+        {
+            await ProcessStationList(ip, "");
+        }
     }
 }

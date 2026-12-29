@@ -47,8 +47,8 @@
         </MudTd>
         <MudTd>@context.Date</MudTd>
         <MudTd>@context.Author</MudTd>
-        <MudTd title="@(Compact ? context.Description : null)"
-               Style="@(Compact ? "white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" : "white-space: normal; word-wrap: break-word; max-width:180px;")">
+        <MudTd title="@(EffectiveWrap ? null : context.Description)"
+               Style="@ContentStyle">
             @context.Description
         </MudTd>
         @* <MudTd Style="text-align:center">
@@ -79,6 +79,20 @@
     [Parameter]
     public bool Compact { get; set; }
 
+    /// <summary>关键字筛选：匹配日志内容与来源，忽略大小写。</summary>
+    [Parameter]
+    public string Keyword { get; set; } = string.Empty;
+
+    /// <summary>换行开关；null 时沿用 Compact 默认行为（Compact 省略 / 非 Compact 换行）。</summary>
+    [Parameter]
+    public bool? WrapLines { get; set; }
+
+    private bool EffectiveWrap => WrapLines ?? !Compact;
+
+    private string ContentStyle => EffectiveWrap
+        ? "white-space:normal;word-wrap:break-word;overflow:visible;text-overflow:clip;" + (Compact ? "" : "max-width:180px;")
+        : "white-space:nowrap;overflow:hidden;text-overflow:ellipsis;";
+
     private bool IsRegister1 = false;
     private bool IsRegister2 = false;
     private string? Receiver = null;
@@ -96,11 +110,7 @@
             Receiver = "";
         }
 
-        _itemsToShow.Clear();
-        foreach (var logModel in _items)
-        {
-            GetLogToShow(logModel);
-        }
+        RebuildVisibleLogs();
         //Console.WriteLine("OnParametersSetAsync");
         //StateHasChanged();
     }
@@ -113,9 +123,9 @@
             foreach (var l in GlobalLogCollector.GetLogMessages())
             {
                 var logModel = JsonSerializer.Deserialize<LogModel>(l);
-                _items.Insert(0, logModel);
-                GetLogToShow(logModel);
+                if (logModel is not null) _items.Insert(0, logModel);
             }
+            RebuildVisibleLogs();
 
             // if (!string.IsNullOrEmpty(PDZId))
             // {
@@ -130,20 +140,32 @@
         //Console.WriteLine("OnAfterRenderAsync N");
     }
 
-    private void GetLogToShow(LogModel logModel)
+    private void RebuildVisibleLogs()
     {
-        if (ShowInfo && logModel.Type == "Information")
+        _itemsToShow.Clear();
+        foreach (var logModel in _items)
         {
-            _itemsToShow.Insert(0, logModel);
+            if (Matches(logModel)) _itemsToShow.Insert(0, logModel);
         }
-        if (ShowWarning && logModel.Type == "Warning")
+    }
+
+    private bool Matches(LogModel? logModel)
+    {
+        if (logModel is null) return false;
+
+        var levelOk = logModel.Type switch
         {
-            _itemsToShow.Insert(0, logModel);
-        }
-        if (ShowError && logModel.Type == "Error")
-        {
-            _itemsToShow.Insert(0, logModel);
-        }
+            "Information" => ShowInfo,
+            "Warning" => ShowWarning,
+            "Error" => ShowError,
+            _ => false
+        };
+        if (!levelOk) return false;
+
+        if (string.IsNullOrWhiteSpace(Keyword)) return true;
+        var keyword = Keyword.Trim();
+        return (logModel.Description?.Contains(keyword, StringComparison.OrdinalIgnoreCase) ?? false)
+            || (logModel.Author?.Contains(keyword, StringComparison.OrdinalIgnoreCase) ?? false);
     }
 
     private (string Icon,Color Color)? GetIcon(string logLevel)
@@ -171,8 +193,9 @@
                    var logModel = JsonSerializer.Deserialize<LogModel>(message);
                    InvokeAsync(async () =>
                    {
+                       if (logModel is null) return;
                        _items.Insert(0, logModel);
-                       GetLogToShow(logModel);
+                       if (Matches(logModel)) _itemsToShow.Insert(0, logModel);
                        StateHasChanged();
                    });
                }

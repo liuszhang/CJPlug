@@ -4,6 +4,7 @@
 @using CJ.Plug.ToolResourceApiClient
 @using Microsoft.AspNetCore.SignalR.Client
 @using System.Text.Json
+@implements IDisposable
 
 @inject MainApiClient ToolResourceApiClient
 @inject MainApiClient RelationApiClient
@@ -39,12 +40,12 @@
                     <PropertyColumn Property="x => x.StationCategory" Title="图站类型" />
                     <TemplateColumn CellClass="d-flex justify-end">
                         <CellTemplate>
-                            <MudCheckBox Value="@DeployStatus[context.Item.Id].IsDeployed" ValueChanged="(bool v)=>SetDeployStatus(context.Item,v)" T="bool" Label="部署" Color="Color.Success"></MudCheckBox>
+                            <MudCheckBox Value="@GetDeploySetting(context.Item).IsDeployed" ValueChanged="(bool v)=>SetDeployStatus(context.Item,v)" T="bool" Label="部署" Color="Color.Success"></MudCheckBox>
                         </CellTemplate>
                     </TemplateColumn>
                 </Columns>
                 <ChildRowContent>
-                    <ToolDeploySetting Tool="Tool" Station="@context.Item" ToolDeploySettingContent="@DeployStatus[context.Item.Id]"></ToolDeploySetting>
+                    <ToolDeploySetting Tool="Tool" Station="@context.Item" ToolDeploySettingContent="@GetDeploySetting(context.Item)"></ToolDeploySetting>
                 </ChildRowContent>
             </MudDataGrid>
 
@@ -108,58 +109,82 @@
         ToolPath = Tool?.ToolPath;
     }
 
+    protected override void OnInitialized()
+    {
+        // 只订阅 Singleton 状态源，不再直接挂 /mainHub 连接监听（避免被 Scoped 服务 Remove 清掉）
+        HubConnectionManagerService.StationStatusChanged += OnStationStatusChanged;
+    }
+
+    private void OnStationStatusChanged(string ip, string status, string toolsRootPath)
+    {
+        _ = InvokeAsync(async () =>
+        {
+            await ProcessStationList(ip);
+            StateHasChanged();
+        });
+    }
+
+    public void Dispose()
+    {
+        HubConnectionManagerService.StationStatusChanged -= OnStationStatusChanged;
+    }
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (firstRender)
         {
-            HubConnectionManagerService._hubConnection.On<string, string, string>("StatusInfo", (ip, status, toolsRootPath) =>
-              {
-                  //Console.WriteLine($"[客户端2收到消息]NewLogs2：{logModel.Description}");
-                  // 将新日志添加到本地列表并触发UI更新
-                  InvokeAsync(async () =>
-                  {
-                      //Console.WriteLine(ip);
-                      await ProcessStationList(ip);
-                      StateHasChanged();
-                  });
-              });
             await GetStationStatus();
-
-            //AllStations = await MainApiClient.GetAllStationsAsync() ?? new List<Station>();
-            //AllStations?.Clear();
             Console.WriteLine($"loading done{AllStations.Count}");
             Loading = false;
             StateHasChanged();
         }
+    }
 
-        //await TestHub();
+    /// <summary>
+    /// 安全取图站部署配置：首次渲染可能早于 GetStationStatus 填表完成，
+    /// 直接 DeployStatus[station.Id] 会抛 KeyNotFoundException 并打断整个 Blazor circuit。
+    /// </summary>
+    private ToolDeploySettingModel GetDeploySetting(Station station)
+    {
+        if (station?.Id is null)
+            return new ToolDeploySettingModel();
+        return DeployStatus.TryGetValue(station.Id, out var setting)
+            ? setting
+            : (DeployStatus[station.Id] = new ToolDeploySettingModel());
     }
 
     private async Task GetStationStatus()
     {
-        AllStations = await ToolResourceApiClient.GetAllStationsAsync() ?? new List<Station>();
-        AllRelations = (await RelationApiClient.GetRelationsByCategoryAsync(RelationCategory.ToolToStation.ToString()))
-        .Where(r => r.RoleAId == Tool.Id);
-        foreach (var station in AllStations)
-        {
-            var relation = AllRelations.FirstOrDefault(r => r.RoleBId == station.Id);
-            if (relation != null && !string.IsNullOrEmpty(relation.RelationSetting))
-            {
-                var deploySetting = JsonSerializer.Deserialize<ToolDeploySettingModel>(relation.RelationSetting);
-                DeployStatus[station.Id] = deploySetting;
-            }
-            else
-            {
-                DeployStatus[station.Id] = new ToolDeploySettingModel();
-            }
-        }
         await HubConnectionManagerService.ConnectAsync();
         await HubConnectionManagerService.InvokeAsync<string>("TellMeStatus", null);
+
+        var stations = await ToolResourceApiClient.GetAllStationsAsync() ?? new List<Station>();
+        // 按 Singleton 在线快照恢复内存在线标记（DB 的 IsStarted/IsOnline 已由统一回调维护）
+        var online = new HashSet<string>(HubConnectionManagerService.OnlineStationSnapshot);
+        foreach (var station in stations)
+        {
+            if (online.Contains(station.StationIp))
+                station.IsStarted = true;
+        }
+        var relations = (await RelationApiClient.GetRelationsByCategoryAsync(RelationCategory.ToolToStation.ToString()))
+            .Where(r => r.RoleAId == Tool.Id).ToList();
+        var deployStatus = new Dictionary<int?, ToolDeploySettingModel>();
+        foreach (var station in stations)
+        {
+            var relation = relations.FirstOrDefault(r => r.RoleBId == station.Id);
+            deployStatus[station.Id] = relation != null && !string.IsNullOrEmpty(relation.RelationSetting)
+                ? JsonSerializer.Deserialize<ToolDeploySettingModel>(relation.RelationSetting) ?? new ToolDeploySettingModel()
+                : new ToolDeploySettingModel();
+        }
+        // 列表与 DeployStatus 一次性同步提交，避免 MudDataGrid 在半截状态下渲染行
+        DeployStatus = deployStatus;
+        AllStations = stations;
+        StateHasChanged();
     }
 
     private async Task SetDeployStatus(Station station,bool deployStatus)
     {
-        DeployStatus[station.Id].IsDeployed = deployStatus;
+        GetDeploySetting(station).IsDeployed = deployStatus;
         var relation = AllRelations.FirstOrDefault(r => r.RoleBId == station.Id);
         if (relation == null)
         {

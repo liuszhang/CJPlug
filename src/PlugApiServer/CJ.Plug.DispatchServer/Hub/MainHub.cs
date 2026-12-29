@@ -28,10 +28,14 @@ public class MainHub(IStationService stationService):Hub
         // （目标端口不是 5066 时会自动不加头，故对工位机直连无影响）。
         var httpClient = InternalApiKey.CreateClient();
         httpClient.BaseAddress = new Uri(host);
+        var isOnline = string.Equals(status, "running", StringComparison.OrdinalIgnoreCase);
         var exist = await httpClient.GetFromJsonAsync<Station?>($"api/Station/GetStationByIp/{encodedIp}");
         if (exist != null)
         {
             exist.UpdateTime = DateTime.Now.ToString();
+            exist.StationStatus = status;
+            exist.IsStarted = isOnline;
+            exist.IsOnline = isOnline;
             if (!string.IsNullOrEmpty(toolsRootPath))
                 exist.StationBasePath = toolsRootPath;
             await httpClient.PutAsJsonAsync("api/Station/UpdateStation", exist);
@@ -42,6 +46,9 @@ public class MainHub(IStationService stationService):Hub
             exist = new Station();
             exist.UpdateTime = DateTime.Now.ToString();
             exist.StationIp = ip;
+            exist.StationStatus = status;
+            exist.IsStarted = isOnline;
+            exist.IsOnline = isOnline;
             if (!string.IsNullOrEmpty(toolsRootPath))
                 exist.StationBasePath = toolsRootPath;
             await httpClient.PostAsJsonAsync("api/Station/CreateStation", exist);

@@ -265,6 +265,12 @@ builder.Services.AddXmlConfiguredExecuteServices();
 builder.Services.AddAntiforgery();
 
 builder.Services.AddEndpointsApiExplorer();
+// NSwag 14.7 无法区分 Elsa 3.9 两条同模板不同参数名的 /elsa/api/workflow-instances/journal 端点，
+// 直接生成 OpenAPI 会抛 InvalidOperationException ⇒ /swagger/v1/swagger.json 恒 500。
+// 仅在文档生成链路剔除 Elsa 端点（运行期路由 / Elsa 独立 JWT 认证不受影响）。
+builder.Services.AddSingleton<Microsoft.AspNetCore.Mvc.ApiExplorer.IApiDescriptionGroupCollectionProvider>(sp =>
+    new CJPlug.Server.ElsaExcludingApiDescriptionProvider(
+        ActivatorUtilities.CreateInstance<Microsoft.AspNetCore.Mvc.ApiExplorer.ApiDescriptionGroupCollectionProvider>(sp)));
 // 添加 NSwag 服务
 builder.Services.AddOpenApiDocument(configure =>
 {
@@ -422,6 +428,10 @@ dispatchHubConnection._hubConnection.On<string>("CompleteActivityContext", async
 
 
 var app = builder.Build();
+
+// 图站在线状态唯一订阅归属：挂载 Scope 工厂，供 StatusInfo 回调用独立 Scope 写 Stations 表
+//（回调在 HTTP 请求 Scope 之外触发，禁止捕获 Scoped DataDbContext；见「图站在线状态订阅收口方案」）
+dispatchHubConnection.AttachScopeFactory(app.Services.GetRequiredService<IServiceScopeFactory>());
 
 // 标记「本进程已开始监听」，供启动期自调用判断使用（2026-10-29，文档 K.8.4）。
 // 在此之前发起的 HTTP 自调用必然 Connection refused，调用方应跳过而不是硬试。
