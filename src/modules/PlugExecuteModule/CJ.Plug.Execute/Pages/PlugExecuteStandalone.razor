@@ -44,7 +44,6 @@
 @using Serilog
 @using System.Timers
 @using Microsoft.JSInterop
-@using CJ.Plug.LicenseApiClient
 
 @layout BasicLayout
 
@@ -56,7 +55,6 @@
 @inject IDomInteropService DomInteropService
 @inject ElsaApiClient ElsaApiClient
 @inject IJSRuntime JSRuntime
-@inject ILicenseApiClient LicenseApiClient
 
 
 
@@ -362,9 +360,6 @@
                 Console.WriteLine($"StationExecuting: {plugDefinitionId} on {stationIp} protocol={protocol} processName={processName}");
                 InvokeAsync(async () =>
                 {
-                    var status = await LicenseApiClient.GetStatusAsync();
-                    if (!status.IsActivated || status.IsExpired) return;
-
                     // 从完整 URL 中提取纯 IP（stationIp 可能是 "http://192.168.161.237:7660"）
                     var pureIp = ExtractHost(stationIp);
                     var resolvedProtocol = string.IsNullOrEmpty(protocol) ? "vnc" : protocol;
@@ -396,9 +391,6 @@
                     // 防重入：同一执行（sessionKey 唯一）只打开一次；不按 PID 去重，PID 会被 OS 复用导致二次执行漏开
                     var dedupKey = sessionKey ?? $"{stationIp}|{pid}|{processName}";
                     if (!_openedVncKeys.TryAdd(dedupKey, 0)) return;
-                    var status = await LicenseApiClient.GetStatusAsync();
-                    if (!status.IsActivated || status.IsExpired) return;
-
                     var pureIp = ExtractHost(stationIp);
                     var url = $"/remote/vnc/{pureIp}?port=5901&window=1&pid={pid}&processName={Uri.EscapeDataString(processName ?? "")}";
                     await JSRuntime.InvokeVoidAsync("open", url, "_blank");

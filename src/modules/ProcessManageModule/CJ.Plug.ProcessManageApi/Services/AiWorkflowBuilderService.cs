@@ -1,8 +1,8 @@
-using System.Text;
 using System.Text.Json;
-using CJ.Plug.DeekSeekIn;
+using CJCore.LLM.Abstractions;
 using CJ.Plug.Models.LogModels;
 using CJ.Plug.Models.MCPTools;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace CJ.Plug.ProcessManageApi.Services;
@@ -10,20 +10,21 @@ namespace CJ.Plug.ProcessManageApi.Services;
 /// <summary>
 /// AI 工作流生成器 — 接收自然语言描述，利用 LLM 自动编排工作流。
 /// 将 CapabilityRegistry 注入 LLM Prompt，让 LLM 理解可用插件并生成结构化工作流 JSON。
+/// LLM 出站统一经 CJCore <see cref="ILLMChatService"/>（唯一模型配置真源 = LLM_* 表）。
 /// </summary>
 public class AiWorkflowBuilderService
 {
     private readonly CapabilityRegistry _registry;
-    private readonly IDeepSeekService _deepSeekService;
+    private readonly IServiceScopeFactory _scopes;
     private readonly ILogger<AiWorkflowBuilderService> _logger;
 
     public AiWorkflowBuilderService(
         CapabilityRegistry registry,
-        IDeepSeekService deepSeekService,
+        IServiceScopeFactory scopes,
         ILogger<AiWorkflowBuilderService> logger)
     {
         _registry = registry;
-        _deepSeekService = deepSeekService;
+        _scopes = scopes;
         _logger = logger;
     }
 
@@ -39,19 +40,20 @@ public class AiWorkflowBuilderService
         // 2. 构造 System Prompt
         var systemPrompt = BuildSystemPrompt(capabilitiesContext);
 
-        // 3. 调用 LLM（通过 DeepSeekService → OpenRouter）
-        //var llmResponse = await _deepSeekService.ChatCompletionAsync(systemPrompt, userPrompt, ct);
-        var llmResponse = new StringBuilder();
-        await foreach (var chunk in _deepSeekService.Ask(systemPrompt + userPrompt))
-        {
-            llmResponse.Append(chunk);
-            // 处理每个 chunk（这里简单拼接，可以根据需要处理流式输出）
-            //CLog.Information($"Received chunk: {chunk}");
-        }
+        // 3. 调用 CJCore 统一 LLM 服务（Singleton 服务按需开 Scope，避免捕获 Scoped ILLMChatService）
+        using var scope = _scopes.CreateScope();
+        var chat = scope.ServiceProvider.GetRequiredService<ILLMChatService>();
+        var response = await chat.CompleteAsync(
+        [
+            new ChatMessage { Role = "system", Content = systemPrompt },
+            new ChatMessage { Role = "user", Content = userPrompt }
+        ], ct);
+
+        if (!response.IsSuccess)
+            throw new InvalidOperationException($"CJCore LLM 调用失败：{response.Error ?? "未知错误"}");
 
         // 4. 解析 LLM 输出
-        //CLog.Information(llmResponse.ToString());
-        return ParseWorkflowResponse(llmResponse.ToString());
+        return ParseWorkflowResponse(response.Content);
     }
 
     /// <summary>

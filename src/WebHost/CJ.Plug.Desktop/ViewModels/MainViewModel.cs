@@ -1,18 +1,13 @@
-using System.Collections.ObjectModel;
-using System.Net.Http;
+﻿using System.Collections.ObjectModel;
 using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CJ.Plug.Desktop.Models;
-using CJ.Plug.LicenseApiClient;
 
 namespace CJ.Plug.Desktop.ViewModels;
 
 public partial class MainViewModel : ObservableObject
 {
-    private readonly ILicenseApiClient? _licenseClient;
-    private readonly HttpClient? _httpClient;
-
     [ObservableProperty]
     private string _currentUrl = "http://localhost:15288";
 
@@ -31,25 +26,9 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty]
     private bool _isMenuCollapsed;
 
-    /// <summary>
-    /// 升级按钮是否可见（默认隐藏，CheckLicenseStatusAsync 确认未激活后才显示）。
-    /// </summary>
-    [ObservableProperty]
-    private bool _isUpgradeVisible;
-
     /// <summary>折叠按钮图标。</summary>
     [ObservableProperty]
     private string _collapseButtonIcon = "\u2261";
-
-    /// <summary>升级按钮图标。</summary>
-    [ObservableProperty]
-    private string _upgradeButtonIcon = "\u2605";
-
-    /// <summary>
-    /// License 是否已激活。
-    /// </summary>
-    [ObservableProperty]
-    private bool _isLicenseActivated;
 
     public ObservableCollection<BreadcrumbItem> BreadcrumbItems { get; } = [];
 
@@ -89,11 +68,8 @@ public partial class MainViewModel : ObservableObject
 
     public ObservableCollection<MenuItemViewModel> MenuItems { get; } = [];
 
-    public MainViewModel(ILicenseApiClient? licenseClient = null, HttpClient? httpClient = null)
+    public MainViewModel()
     {
-        _licenseClient = licenseClient;
-        _httpClient = httpClient;
-
         MenuItems.Add(new MenuItemViewModel
         {
             Name = "插头管理",
@@ -117,6 +93,12 @@ public partial class MainViewModel : ObservableObject
             Name = "服务管理",
             Url = "http://localhost:15288",
             Icon = "\u2691"
+        });
+        MenuItems.Add(new MenuItemViewModel
+        {
+            Name = "图站管理",
+            Url = "http://localhost:5066/StationManage?hideMenu=true&title=%E5%B7%A5%E5%85%B7%E6%B5%81%E7%A8%8B%E7%BC%96%E6%8E%92",
+            Icon = "\u2606"
         });
         MenuItems.Add(new MenuItemViewModel
         {
@@ -151,86 +133,6 @@ public partial class MainViewModel : ObservableObject
     {
         if (item == null) return;
         SelectedMenuItem = item;
-    }
-
-    // ═══════════════════════════════════════════════════════
-    // 升级相关
-    // ═══════════════════════════════════════════════════════
-
-    [RelayCommand]
-    private async Task UpgradeAsync()
-    {
-        if (_licenseClient == null) return;
-
-        // 先检查是否已被激活，避免重复升级
-        try
-        {
-            var status = await _licenseClient.GetStatusAsync();
-            if (status != null && status.IsActivated)
-            {
-                System.Windows.MessageBox.Show("系统已经被激活，欢迎使用！", "提示");
-                IsLicenseActivated = true;
-                IsUpgradeVisible = false;
-                EnsureStationManageMenuItem();
-                return;
-            }
-        }
-        catch
-        {
-            // 检查失败则继续走弹窗流程
-        }
-
-        var dialog = new Views.UpgradeDialog(new UpgradeViewModel(_licenseClient, _httpClient!));
-        dialog.Owner = System.Windows.Application.Current.MainWindow;
-        dialog.ShowDialog();
-
-        // 弹窗关闭后始终从服务端刷新激活状态，不依赖弹窗轮询的本地判断
-        await CheckLicenseStatusAsync();
-    }
-
-    /// <summary>启动后异步检查 License 状态。</summary>
-    public async Task CheckLicenseStatusAsync()
-    {
-        if (_licenseClient == null) return;
-
-        try
-        {
-            var status = await _licenseClient.GetStatusAsync();
-            if (status != null && status.IsActivated)
-            {
-                IsUpgradeVisible = false;
-                IsLicenseActivated = true;
-                EnsureStationManageMenuItem();
-            }
-            else
-            {
-                // 确认未激活后才显示升级按钮，避免启动时闪烁
-                IsUpgradeVisible = true;
-            }
-        }
-        catch
-        {
-            // 检查失败时显示按钮，允许用户手动重试
-            IsUpgradeVisible = true;
-        }
-    }
-
-    /// <summary>确保"图站管理"菜单项存在（仅 License 激活后调用，幂等）。</summary>
-    private void EnsureStationManageMenuItem()
-    {
-        if (MenuItems.Any(m => m.Name == "图站管理")) return;
-
-        // 插入到"工具资源"之前
-        var index = MenuItems.ToList().FindIndex(m => m.Name == "工具资源");
-        if (index >= 0)
-        {
-            MenuItems.Insert(index, new MenuItemViewModel
-            {
-                Name = "图站管理",
-                Url = "http://localhost:5066/StationManage?hideMenu=true&title=%E5%B7%A5%E5%85%B7%E6%B5%81%E7%A8%8B%E7%BC%96%E6%8E%92",
-                Icon = "\u2606"
-            });
-        }
     }
 
     /// <summary>

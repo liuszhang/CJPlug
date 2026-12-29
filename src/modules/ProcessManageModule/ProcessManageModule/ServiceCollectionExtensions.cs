@@ -1,5 +1,4 @@
 using CJ.Plug.ApiClient.Contracts;
-using CJ.Plug.DeekSeekIn;
 using CJ.Plug.Models.Abstractions;
 using CJ.Plug.Models.Contracts;
 using CJ.Plug.Models.DbContexts;
@@ -47,7 +46,6 @@ public static class ServiceCollectionExtensions
 
         // ★ AI Workflow Builder 服务
         services.AddSingleton<CapabilityRegistry>();
-        services.AddSingleton<IDeepSeekService, DeepSeekService>();
         services.AddSingleton<AiWorkflowBuilderService>();
         services.AddSingleton<WorkflowTranslator>();
 

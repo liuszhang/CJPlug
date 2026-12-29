@@ -288,6 +288,6 @@ h1:focus {
 .process-editor-shell .process-editor-logs th:nth-child(1),
 .process-editor-shell .process-editor-logs td:nth-child(1) { width: 34px !important; }
 .process-editor-shell .process-editor-logs th:nth-child(2),
-.process-editor-shell .process-editor-logs td:nth-child(2) { width: 86px !important; }
+.process-editor-shell .process-editor-logs td:nth-child(2) { width: 116px !important; }
 .process-editor-shell .process-editor-logs th:nth-child(3),
 .process-editor-shell .process-editor-logs td:nth-child(3) { width: 54px !important; }

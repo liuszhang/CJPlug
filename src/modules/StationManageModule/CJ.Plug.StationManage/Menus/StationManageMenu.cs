@@ -1,29 +1,13 @@
 ﻿using CJCore.Framework.Abstractions;
-using CJ.Plug.LicenseApiClient;
 using MudBlazor;
-using System;
 using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace CJ.Plug.StationManage.Menus
 {
     public class StationManageMenu : IMenuService
     {
-        private readonly ILicenseApiClient _licenseApiClient;
-
-        public StationManageMenu(ILicenseApiClient licenseApiClient)
+        public ValueTask<IEnumerable<MenuItem>> GetMenuItemsAsync(CancellationToken cancellationToken = default)
         {
-            _licenseApiClient = licenseApiClient;
-        }
-
-        public async ValueTask<IEnumerable<MenuItem>> GetMenuItemsAsync(CancellationToken cancellationToken = default)
-        {
-            var status = await _licenseApiClient.GetStatusAsync(cancellationToken);
-            if (!status.IsActivated || status.IsExpired)
-                return Array.Empty<MenuItem>();
-
             var menuItems = new List<MenuItem>
             {
                 new()
@@ -38,7 +22,7 @@ namespace CJ.Plug.StationManage.Menus
                 }
             };
 
-            return menuItems;
+            return new ValueTask<IEnumerable<MenuItem>>(menuItems);
         }
     }
 }

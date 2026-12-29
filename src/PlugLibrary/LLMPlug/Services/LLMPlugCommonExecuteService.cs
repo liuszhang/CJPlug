@@ -1,3 +1,4 @@
+using CJCore.LLM.Abstractions;
 using CJ.Plug.ApiClient.Contracts;
 using CJ.Plug.Models.EventAggregator;
 using CJ.Plug.Models.Extensions;
@@ -7,6 +8,7 @@ using CJ.Plug.Models.Plug;
 using CJ.Plug.Models.PlugAction;
 using CJ.Plug.PlugBaseCore.Contracts;
 using CJ.Plug.PlugBaseCore.Models;
+using Microsoft.Extensions.DependencyInjection;
 using Serilog;
 using System.Net.Http.Headers;
 using System.Text;
@@ -41,29 +43,43 @@ public class LLMPlugCommonExecuteService(IServiceProvider serviceProvider) : Bas
             }
 
             // 从 PDZ 变量读取配置（由配置页面保存）
+            // PDZ 显式覆盖 = 显式例外：保留裸 HTTP 以保住 thinking/reasoning_content 输出；
+            // 未覆盖时统一走 CJCore ILLMChatService（唯一模型配置真源 = LLM_* 表）。
             var systemPrompt = PlugDataZone?.GetVariableValue(PlugDefinitionId, "LLMSystemPrompt") ?? "";
             var llmUrl = PlugDataZone?.GetVariableValue(PlugDefinitionId, "LLMUrl") ?? "";
             var llmApiKey = PlugDataZone?.GetVariableValue(PlugDefinitionId, "LLMApiKey") ?? "";
             var llmModel = PlugDataZone?.GetVariableValue(PlugDefinitionId, "LLMModel") ?? "";
 
-            if (string.IsNullOrEmpty(llmUrl) || string.IsNullOrEmpty(llmModel))
+            var hasPdzOverride = !string.IsNullOrEmpty(llmUrl) && !string.IsNullOrEmpty(llmModel);
+            string? thinking;
+            string? answer;
+
+            if (hasPdzOverride)
             {
-                CLog.Error("LLM配置不完整：url或model为空", PlugDataZone?.PDZId);
-                return await ReportErrorResult(erd);
+                var messages = new List<(string role, string content)>
+                {
+                    ("system", systemPrompt),
+                    ("user", question)
+                };
+                var responseJson = await CallChatApiAsync(llmUrl, llmApiKey, llmModel, messages);
+                (thinking, answer) = ParseResponse(responseJson);
             }
-
-            // 构建 system + user messages
-            var messages = new List<(string role, string content)>
+            else
             {
-                ("system", systemPrompt),
-                ("user", question)
-            };
+                using var scope = serviceProvider.GetRequiredService<IServiceScopeFactory>().CreateScope();
+                var chat = scope.ServiceProvider.GetRequiredService<ILLMChatService>();
+                var coreMessages = new List<ChatMessage>
+                {
+                    new() { Role = "system", Content = systemPrompt },
+                    new() { Role = "user", Content = question }
+                };
+                var response = await chat.CompleteAsync(coreMessages);
+                if (!response.IsSuccess)
+                    throw new InvalidOperationException($"CJCore LLM 调用失败：{response.Error ?? "未知错误"}");
 
-            // 调用大模型 API
-            var responseJson = await CallChatApiAsync(llmUrl, llmApiKey, llmModel, messages);
-
-            // 解析返回结果
-            var (thinking, answer) = ParseResponse(responseJson);
+                thinking = null;
+                answer = response.Content;
+            }
 
             // 写入 Thinking 参数
             PlugDataZone?.SetVariableValue(PlugDefinitionId, InitVariableNames.Thinking.ToString(), thinking ?? "");

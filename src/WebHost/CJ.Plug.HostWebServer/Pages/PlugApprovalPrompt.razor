@@ -1,0 +1,81 @@
+@using CJ.Plug.HostWebServer.Agent.Approval
+@implements IDisposable
+@inject PlugApprovalPromptService Prompts
+@inject ISnackbar Snackbar
+
+@if (_current is not null)
+{
+    <MudOverlay Visible="true" DarkBackground="true" ZIndex="9999">
+        <MudPaper Elevation="8" Class="pa-5" Style="max-width:560px;min-width:380px;">
+            <MudStack Row AlignItems="AlignItems.Center" Class="mb-3">
+                <MudIcon Icon="@Icons.Material.Filled.WarningAmber" Color="Color.Warning" Size="Size.Large" />
+                <MudText Typo="Typo.h6">危险工具执行确认</MudText>
+                <MudSpacer />
+                <MudChip T="string" Size="Size.Small" Color="Color.Warning">@_remaining 秒后自动拒绝</MudChip>
+            </MudStack>
+            <MudText Typo="Typo.body2" Class="mb-2">
+                工具：<code>@_current.ToolName</code> · 发起人：@_current.UserId
+            </MudText>
+            <MudText Typo="Typo.caption" Class="mb-3">参数（请核对后裁决）：</MudText>
+            <MudPaper Elevation="0" Class="pa-2 mb-4" Style="max-height:180px;overflow:auto;white-space:pre-wrap;word-break:break-all;font-family:monospace;">
+                @_current.ArgsJson
+            </MudPaper>
+            <MudStack Row Justify="Justify.FlexEnd" Spacing="2">
+                <MudButton Variant="Variant.Outlined" Color="Color.Default" OnClick="() => Decide(false)">拒绝</MudButton>
+                <MudButton Variant="Variant.Filled" Color="Color.Warning" OnClick="() => Decide(true)">同意执行</MudButton>
+            </MudStack>
+        </MudPaper>
+    </MudOverlay>
+}
+
+@code {
+    private PlugApprovalRequest? _current;
+    private int _remaining;
+    private PeriodicTimer? _timer;
+    private CancellationTokenSource? _cts;
+
+    protected override void OnInitialized()
+    {
+        Prompts.SessionConnected();
+        _cts = new CancellationTokenSource();
+        _timer = new PeriodicTimer(TimeSpan.FromMilliseconds(300));
+        _ = WatchAsync(_cts.Token);
+    }
+
+    private async Task WatchAsync(CancellationToken ct)
+    {
+        try
+        {
+            while (await _timer!.WaitForNextTickAsync(ct))
+            {
+                var next = Prompts.Pending.FirstOrDefault();
+                if (next is null && _current is null) continue;
+                _current = next;
+                if (next is not null)
+                {
+                    var left = (next.CreatedAt.AddSeconds(next.TimeoutSeconds) - DateTime.UtcNow).TotalSeconds;
+                    _remaining = Math.Max(0, (int)Math.Ceiling(left));
+                }
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private void Decide(bool approve)
+    {
+        var id = _current?.ConfirmationId;
+        if (id is null) return;
+        if (Prompts.Decide(id, approve))
+            Snackbar.Add(approve ? "已同意执行危险工具" : "已拒绝危险工具", approve ? Severity.Warning : Severity.Info);
+        _current = null;
+    }
+
+    public void Dispose()
+    {
+        _cts?.Cancel();
+        _cts?.Dispose();
+        _timer?.Dispose();
+        Prompts.SessionDisconnected();
+    }
+}

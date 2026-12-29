@@ -1,7 +1,6 @@
 //using Microsoft.AspNetCore.Http;
 //using Microsoft.AspNetCore.Mvc;
 using CJ.Plug.ApiClient.Contracts;
-using CJ.Plug.DeekSeekIn;
 using CJ.Plug.FileManageApiClient;
 using CJ.Plug.GuacamoleApiClient;
 using CJ.Plug.JobManageApiClient;
@@ -42,7 +41,6 @@ public partial class MainApiClient
     public readonly Lazy<IMCPToolApiClient> MCPToolApiClient;
     public readonly Lazy<IGuacamoleApiClient> GuacamoleApiClient;
     public readonly Lazy<ISkillApiClient> SkillApiClient;
-    //public readonly Lazy<IDeepSeekService> DeepSeekApiClient;
 
     // P5.6+：旧身份体系（登录/用户/角色/部门/用户组/授权请求/角色权限）已整体下线，
     // 对应 7 个 ApiClient 属性一并移除 —— 三员模块（CJCore.Modules.ThreeRoleAdmin）接管。
@@ -73,7 +71,6 @@ public partial class MainApiClient
         MCPToolApiClient = new Lazy<IMCPToolApiClient>(() => serviceProvider.GetRequiredService<IMCPToolApiClient>());
         GuacamoleApiClient = new Lazy<IGuacamoleApiClient>(() => serviceProvider.GetRequiredService<IGuacamoleApiClient>());
         SkillApiClient = new Lazy<ISkillApiClient>(() => serviceProvider.GetRequiredService<ISkillApiClient>());
-        //DeepSeekApiClient = new Lazy<IDeepSeekService>(() => serviceProvider.GetRequiredService<IDeepSeekService>());
 
         // 初始化审计日志辅助类
         // ⚠ P5.8 C2：这是**绕过 IHttpClientFactory 的裸实例**，必须用 InternalApiKey.CreateClient()

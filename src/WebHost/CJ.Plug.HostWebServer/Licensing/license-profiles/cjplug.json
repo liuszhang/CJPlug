@@ -1,0 +1,57 @@
+{
+  "product": "cjplug",
+  "profileVersion": "2026.12.29",
+  "defaultEdition": "full",
+  "allModules": [
+    { "code": "license", "label": "设备许可" },
+    { "code": "plug-agent", "label": "工作流 Agent" },
+    { "code": "plug-agent-config", "label": "Agent 配置中心" },
+    { "code": "plug-ai", "label": "AI 助手" },
+    { "code": "plug-execute", "label": "插件执行" },
+    { "code": "plug-file-manage", "label": "文件管理" },
+    { "code": "plug-guacamole", "label": "远程桌面" },
+    { "code": "plug-job-manage", "label": "作业管理" },
+    { "code": "plug-market", "label": "插件市场" },
+    { "code": "plug-mcptools", "label": "MCP 工具" },
+    { "code": "plug-pdz", "label": "PDZ 管理" },
+    { "code": "plug-process-edit", "label": "流程编辑" },
+    { "code": "plug-process-manage", "label": "流程管理" },
+    { "code": "plug-relation", "label": "本体关联" },
+    { "code": "plug-runtime", "label": "运行监控" },
+    { "code": "plug-skills-manage", "label": "技能管理" },
+    { "code": "plug-station", "label": "图站管理" },
+    { "code": "plug-tool-action", "label": "动作设置" },
+    { "code": "plug-tool-resource", "label": "工具资源" },
+    { "code": "plug-workflow-agent", "label": "流程 Agent" }
+  ],
+  "allScenePacks": [],
+  "editions": [
+    {
+      "code": "full",
+      "modules": [
+        "license",
+        "plug-agent",
+        "plug-agent-config",
+        "plug-ai",
+        "plug-execute",
+        "plug-file-manage",
+        "plug-guacamole",
+        "plug-job-manage",
+        "plug-market",
+        "plug-mcptools",
+        "plug-pdz",
+        "plug-process-edit",
+        "plug-process-manage",
+        "plug-relation",
+        "plug-runtime",
+        "plug-skills-manage",
+        "plug-station",
+        "plug-tool-action",
+        "plug-tool-resource",
+        "plug-workflow-agent"
+      ],
+      "scenePacks": [],
+      "limits": {}
+    }
+  ]
+}

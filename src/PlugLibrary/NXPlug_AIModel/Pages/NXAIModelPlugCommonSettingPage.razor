@@ -1,5 +1,5 @@
 ﻿@using BlazorMonaco.Editor
-@using CJ.Plug.DeekSeekIn
+@using CJCore.LLM.Abstractions
 @using CJ.Plug.Models.Plug
 @using CJ.Plug.Models.Shared
 @using CJ.Plug.Models.Station
@@ -18,7 +18,7 @@
 
 @inject ITASApiClient MainApiClient
 @inject HubConnectionManagerService HubConnectionManagerService
-@inject IDeepSeekService DeepSeekService
+@inject ILLMChatService LlmChatService
 
 
 
@@ -188,8 +188,10 @@
             return;
         }
         visible = true;
-        //var deepSeek = ServiceProvider.GetRequiredService<IDeepSeekService>();
-        await foreach (var response in DeepSeekService.Ask(PrePromat+editorCode))
+        await foreach (var response in LlmChatService.CompleteStreamingAsync(new List<ChatMessage>
+        {
+            new() { Role = "user", Content = PrePromat + editorCode }
+        }))
         {
             Answer += response;
             StateHasChanged();

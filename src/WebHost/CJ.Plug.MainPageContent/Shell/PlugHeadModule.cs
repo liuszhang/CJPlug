@@ -34,7 +34,7 @@ public sealed class PlugHeadModule(IAppHeadService head) : ModuleBase
     {
         // ── head：样式表 ──
         // 版本号破浏览器启发式缓存：app.css 无 Cache-Control，改样式后不加版本号会命中旧 CSS
-        head.AddStylesheet("app.css?v=20261229c");
+        head.AddStylesheet("app.css?v=20261229d");
         head.AddHeadHtml("""<link rel="icon" type="image/png" href="plug2.png" />""");
         head.AddStylesheet("https://fonts.googleapis.com/css?family=Roboto:300,400,500,700&display=swap");
         head.AddStylesheet("_content/CodeBeam.MudBlazor.Extensions/MudExtensions.min.css");

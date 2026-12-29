@@ -1,4 +1,5 @@
 using CJ.Plug.GuacamoleApi.Apis;
+using CJ.Plug.HostWebServer.Agent.Config;
 using CJ.Plug.HostWebServer.Shell;
 using CJ.Plug.Models.Contracts;
 using CJ.Plug.Models.Services;
@@ -6,6 +7,8 @@ using CJ.Plug.Models.Shared;
 using CJ.Plug.ModuleConfig;
 using CJCore.Framework.Api;
 using CJCore.Modules.Data;
+using CJCore.Modules.LLM;
+using CJCore.Modules.License;
 using CJCore.Modules.ModuleAdmin;
 using CJCore.Modules.PersonalCenter;
 using CJCore.Modules.SystemConfig;
@@ -77,6 +80,9 @@ public static class WebHostStartup
             || path.StartsWithSegments("/api/module-admin")
             || path.StartsWithSegments("/api/system-config")
             || path.StartsWithSegments("/api/permission")
+            // Phase 0：CJCore AddCJCoreLLM 映射的 /api/llm/* 带 RequireAuthorization ⇒ 必须进 ① 分支，
+            //   否则落到 ② 缺授权中间件恒 500（或未被 catch-all 命中而返回 text/html 假 200）。
+            || path.StartsWithSegments("/api/llm")
             // P5.5 第三批（2026-10-30）：/api/plug-agent/tools 由匿名改为 RequireModuleAccess("plug-agent:tools")。
             // 声明了授权元数据就必须走授权中间件，否则恒 500（同 /api/permission 的历史坑）。
             || path.StartsWithSegments("/api/plug-agent"))
@@ -327,6 +333,27 @@ public static class WebHostStartup
         //   在此处 AddScoped<IPasswordHasher, PlugLegacyCompatPasswordHasher>() 覆盖即可
         //   （AddCJCoreAuth 用的是 AddScoped 而非 TryAdd，后注册生效）。
 
+        // ── 设备许可唯一真源：CJCore 非对称 .lic 体系 ─────────────
+        // CJPlug 单独授权模块（LicenseModule / LicenseUI / 码支付升级订单 / 业务页授权判断）
+        // 已全部删除；旧 Licenses 表仅保留纯建模登记防归档闸门。
+        // 未授权策略：生产 Restricted（软着陆，可登录/可查/可导入 .lic），开发 WatermarkOnly；
+        // 禁止 RefuseStart，否则无许可现场直接起不来。
+        services.AddSingleton<CJCore.Modules.License.Abstractions.ILicenseProductProfile,
+                              CJ.Plug.HostWebServer.Licensing.PlugLicenseProfile>();
+        services.AddCJCoreLicense(o =>
+        {
+            o.ProductCode = CJ.Plug.HostWebServer.Licensing.PlugLicenseProfile.ProductCodeValue;
+            o.DataRoot = configuration["Data:Root"] ?? string.Empty;
+            o.Enforcement = builder.Environment.IsDevelopment()
+                ? CJCore.Modules.License.LicenseEnforcementMode.WatermarkOnly
+                : CJCore.Modules.License.LicenseEnforcementMode.Restricted;
+            o.GraceDays = 15;
+            o.EnableHotReload = true;
+            // 刻意不追加 /api/plug/executeMcpTool、/mainHub、/api/dispatch/*：
+            // 它们属业务面，Restricted 下应随许可受限；默认白名单已放行登录链路、
+            // /_blazor 电路与 /license、/api/license（含 import）。
+        });
+
         services.AddAuthorization();
         services.AddCascadingAuthenticationState();
 
@@ -376,22 +403,67 @@ public static class WebHostStartup
         });
         services.AddHostedService<CJ.Plug.HostWebServer.A2A.PlugMcpToolSyncService>();
 
-        // ── P8.3：Agent 消费链 ────────────────────────────────────────────
-        // 用户提问 → LLMAgentBase（多轮循环）→ IToolRegistry.Resolve → PlugMcpToolExecutor → MCP → 工作流。
-        services.AddHttpClient<CJ.Plug.LlmConfigApiClient.ILlmConfigApiClient,
-                               CJ.Plug.LlmConfigApiClient.LlmConfigApiClient>(client =>
+        // ── Phase 0（B2）+ P8.3：LLM 配置真源归一 + Agent 消费链 ────────────
+        // AddCJCoreLLM 启用 CJCore 统一 LLM 体系：ILLMConfigService / DbLLMConfigReader /
+        // LLMChatService / LLMClient（端点规范化、LlmCallGuard 看门狗、TokenJuice、系统配置钩子），
+        // 模型真源 = LLM_LlmProviders / LLM_LlmModelConfigs / LLM_McpServerConfigs。
+        // 其中 AddCJCoreData 二次调用是幂等的（DataDbContext 与 AutoMigrationRegistration 只注册一次）。
+        services.AddCJCoreLLM(o =>
         {
-            client.BaseAddress = new Uri(GlobalData.MainApiServer);
-            client.Timeout = TimeSpan.FromSeconds(60);
+            o.ApiBaseUrl = GlobalData.MainApiServer;
+            o.AccessRoles = ["system_admin"];
+            o.ShowAppBarButton = false;   // CJPlug 已有自己的对话入口，不重复挂 AppBar 按钮
         });
-        // 泛型版 = 用我们自己的配置读取器替换框架的 DbLLMConfigReader，并顺带注册 transient HttpClient
-        // （⚠ LLMChatService 内部会写 HttpClient 的 BaseAddress/Timeout，必须 transient，否则第二次调用即抛
-        //   InvalidOperationException「This instance has already started one or more requests」）。
-        CJCore.LLM.LLMClient.ServiceCollectionExtensions
-            .AddLLMChatService<CJ.Plug.HostWebServer.Agent.PlugLlmConfigReader>(services);
-        // Agent 与其配置：基类注释写明"生命周期无关"（每次执行内按调用建 scope 解析 LLM）⇒ Singleton 常驻安全。
-        services.AddSingleton<CJ.Plug.HostWebServer.Agent.PlugAgentConfig>();
+        // 摘除 CJCore 伞项目附带的两项 UI 登记：CJPlug 已有 /LlmConfig 页面与菜单（经适配层读同一真源），
+        //   且刻意不引入「数据」模块页（沿用 P4 只引 Data.Api 的原口径）。
+        foreach (var d in services
+                     .Where(d => d.ServiceType == typeof(CJCore.Framework.Abstractions.IMenuService)
+                              && d.ImplementationType == typeof(CJCore.Modules.LLM.LLMUiMenuService))
+                     .ToArray())
+            services.Remove(d);
+        foreach (var d in services
+                     .Where(d => d.ServiceType == typeof(CJCore.Framework.Abstractions.IModule)
+                              && d.ImplementationType == typeof(CJCore.Modules.Data.DataUiModule))
+                     .ToArray())
+            services.Remove(d);
+        // LLM 配置真源已归一到 CJCore AddCJCoreLLM（DbLLMConfigReader 接管），旧适配层与读取器已物理清理。
+        // ── Phase 1：Agent 配置中心（内核单轨，单一真相 PlugAgentProfiles） ──
+        services.AddSingleton<CJ.Plug.Models.Contracts.IModuleBusinessDbConfig,
+                              CJ.Plug.HostWebServer.Agent.Config.PlugAgentDbConfig>();
+        services.AddSingleton<CJCore.Framework.Abstractions.ISeedDataProvider,
+                              CJ.Plug.HostWebServer.Agent.Config.PlugAgentSeedDataProvider>();
+        services.AddSingleton<CJ.Plug.HostWebServer.Agent.Config.IPlugAgentProfileStore,
+                              CJ.Plug.HostWebServer.Agent.Config.PlugAgentProfileStore>();
+        services.AddSingleton<CJCore.AgentTool.MCPTools.IAgentToolConfigProvider,
+                              CJ.Plug.HostWebServer.Agent.Config.DbPlugToolConfigProvider>();
+        services.AddSingleton(sp => new CJ.Plug.HostWebServer.Agent.Config.DbPlugAgentConfig(
+            "plug-workflow-agent", sp.GetRequiredService<CJ.Plug.HostWebServer.Agent.Config.IPlugAgentProfileStore>()));
+        // ── Phase 2（D3=B）：SignalR 同步确认 + 精确续跑 + 五场景 Agent ──
+        services.AddSingleton<CJ.Plug.HostWebServer.Agent.Approval.PlugApprovalPromptService>();
+        services.AddSingleton<CJCore.Agent.Abstractions.IConfirmationGateway,
+                              CJ.Plug.HostWebServer.Agent.Approval.PlugSignalRConfirmationGateway>();
+        services.AddSingleton<CJCore.Agent.Abstractions.IPendingApprovalStore,
+                              CJ.Plug.HostWebServer.Agent.Approval.PlugPendingApprovalStore>();
+        services.AddSingleton<CJ.Plug.HostWebServer.Agent.Approval.PlugApprovalResumeService>();
         services.AddSingleton<CJ.Plug.HostWebServer.Agent.PlugWorkflowAgent>();
+        services.AddSingleton<CJ.Plug.HostWebServer.Agent.Scenarios.LogDiagnosisAgent>();
+        services.AddSingleton<CJ.Plug.HostWebServer.Agent.Scenarios.WorkflowBuilderAgent>();
+        services.AddSingleton<CJ.Plug.HostWebServer.Agent.Scenarios.WorkflowLlmAgent>();
+        services.AddSingleton<CJ.Plug.HostWebServer.Agent.Scenarios.KnowledgeChatAgent>();
+        services.AddSingleton<CJ.Plug.HostWebServer.Agent.Scenarios.StationOpsAgent>();
+        services.AddSingleton<CJ.Plug.HostWebServer.Agent.Scenarios.PlugScenarioAgentRegistry>();
+        services.AddSingleton<CJCore.Framework.Abstractions.IMenuService,
+                              CJ.Plug.HostWebServer.Agent.PlugAgentConfigMenuService>();
+        foreach (var (key, name) in new[]
+        {
+            ("plug-agent-config", "Agent 配置中心（读取）"),
+            ("plug-agent-config:prompt-write", "Agent 配置中心（提示词/模型写）"),
+            ("plug-agent-config:tool-write", "Agent 配置中心（工具白名单写）"),
+            ("plug-agent-config:agent-write", "Agent 配置中心（启停写）"),
+            ("plug-agent-config:approve", "Agent 危险工具审批"),
+        })
+            services.AddSingleton<CJCore.Framework.Abstractions.IModuleAccessDeclaration>(
+                new CJCore.Framework.Abstractions.ModuleAccessDeclaration(key, ["system_admin"], name));
         // ① IModule：宿主程序集的 @page（/debug/plug-agent）要进路由发现，必须有一个宿主内的 IModule。
         // ② IMenuService：菜单项挂「调试」组。
         services.AddSingleton<CJCore.Framework.Abstractions.IModule,
@@ -551,6 +623,15 @@ public static class WebHostStartup
         app.MapCJCoreModuleAdmin();
         // P7.1：系统配置端点（GET/PUT/POST /api/system-config）
         app.MapCJCoreSystemConfig();
+
+        // 设备许可唯一入口（/license 与 /api/license/{status,public-status,request-code,import}）
+        app.MapCJCoreLicense();
+
+        // Phase 0：CJCore LLM 配置真源端点（/api/llm/*，默认角色 system_admin）
+        app.MapCJCoreLLM();
+
+        // Phase 1：Agent 配置中心端点（/api/plug-agent/config-center/*）
+        app.MapPlugAgentConfigCenterEndpoints();
 
         // P8.3.5：Agent 工具面只读端点 —— 与调试页同源（IToolRegistry.AllEnabledDefinitions），
         // 便于用 curl 验收"工具真的进了注册表"，不必开浏览器。

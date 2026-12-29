@@ -29,6 +29,7 @@ using CJ.Plug.Models.Shared;
 using CJ.Plug.ModuleConfig;
 using CJ.Plug.PlugBaseCore.Contracts;
 using CJ.Plug.PlugBaseCore.Services;
+using CJCore.Modules.License;
 using Elsa.Extensions;
 using Elsa.Studio.Agents.UI.Pages;
 using Elsa.Workflows.Management;
@@ -536,6 +537,10 @@ app.UseWhen(
     context => WebHostStartup.NeedsIdentity(context.Request.Path),
     branch => branch.UseAuthorization());
 
+// S1：设备许可强制策略中间件（授权之后、端点映射之前；参照 CJOntology HostPipelineComposition）。
+//   默认白名单已放行 /license、/api/license、/_blazor、/three-role/account/login 等登录与导入链路。
+app.UseCJCoreLicense();
+
 app.UseAntiforgery();
 app.UseWebSockets(); // 添加 WebSocket 支持 (VNC/SSH 代理)
 
@@ -569,7 +574,7 @@ app.MapMcp("/mcp");
 //
 // ⚠ 不用 IsDevelopment() 做开关（2026-10-29 实测踩到）：本仓在 ASPNETCORE_ENVIRONMENT=Development 下
 //   **根本起不来** —— 开发环境开启 DI 作用域验证后暴露两处存量生命周期缺陷
-//   （AiWorkflowBuilderService[Singleton]→IDeepSeekService[Scoped]、PermissionFunctionsService[Singleton]→IMenuService[Scoped]），
+//   （PermissionFunctionsService[Singleton]→IMenuService[Scoped]），
 //   容器构建即抛 AggregateException。也就是说 IsDevelopment() 分支在本仓是**永远走不到的死代码**。
 // ⚠ 替代保护：端点自身要求携带内部密钥；不匹配一律 404（连"端点存在"都不告诉探测者）。
 //   运维查覆盖率时用同一把钥匙 curl 一次即可。

@@ -110,3 +110,16 @@
 | 全链回归 | `cjplug_fullchain_http.py` **25/25 PASS**（含 SignalR `StatusInfo`、图站在线、Swagger 278 paths、MCP、Elsa 7 定义、配置写闭环）；`cjplug_fullchain_cdp.py` 0 JS 异常、0 HTTP≥400 |
 
 **未 commit / 未 push**；现场回滚通道 = `_backup-ApiServer-20261229-1335`（整目录还原 + 停启两服务）。
+
+## 8. 后续布局修复（2026-12-29 17:50，彦祖拍板 A；仅编码，待授权构建）
+
+实机 CDP 盒模型取证（`/ProcessEdit/G8zB`）发现两处布局回归，均源于 13:xx 加关键字筛选时的样式：
+
+| 位置 | 旧值 | 新值 | 效果 |
+|---|---|---|---|
+| `Core/CJ.Plug.SharedPages/ExecuteLogs.razor:25` Compact `<col>` | `width: 86px;` | `width: 116px;` | 时间格式 `HH:mm:ss.fff`（12 字符）不再截断为 `17:46:27...`；内容列 158→128px |
+| `WebHost/CJ.Plug.HostWebServer/wwwroot/app.css:291` `th/td:nth-child(2)` | `width: 86px !important;` | `width: 116px !important;` | 与 ColGroup 同步 |
+| `Core/CJ.Plug.SharedPages/LogsWrapper.razor:76` `MudTextField Style` | `flex:1 1 80px;min-width:0;` | 删除 | 内联 Style 落到 `.mud-input`（column flex），80px `flex-basis` 变成高度，把 28px 按钮行撑成 92px 高、下划线甩到「第二行」；删除后恢复单行 ~40px。水平占位仍由 `app.css:260` 的 `.mud-input-control { flex:1 1 80px }` 承担 |
+| `WebHost/CJ.Plug.MainPageContent/Shell/PlugHeadModule.cs:37` | `app.css?v=20261229c` | `app.css?v=20261229d` | 破静态资源 7d 缓存 |
+
+静态校验 4 处改动生效、Compact 旧 `86px` 与内联 `flex:1 1 80px` 均清零。**未构建、未重启现场、未 commit / 未 push**；待授权后停服构建 + CDP 复测。

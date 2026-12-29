@@ -22,9 +22,8 @@
     <!-- CJCore 模块契约（2026-10-29 接入 P2）：AIModule 直接依赖 IAppBarService / ModuleBase -->
     <ProjectReference Include="..\..\..\..\..\CJCore\src\Framework\CJCore.Framework.Abstractions\CJCore.Framework.Abstractions.csproj" />
     <ProjectReference Include="..\..\..\Core\CJ.Plug.SharedPages\CJ.Plug.SharedPages.csproj" />
-    <ProjectReference Include="..\..\LlmConfigModule\CJ.Plug.LlmConfigApiClient\CJ.Plug.LlmConfigApiClient.csproj" />
+    <ProjectReference Include="..\..\..\..\..\CJCore\src\Modules\LLM\CJCore.Modules.LLM.Api\CJCore.Modules.LLM.Api.csproj" />
     <ProjectReference Include="..\CJ.Plug.AIChat\CJ.Plug.AIChat.csproj" />
-    <ProjectReference Include="..\CJ.Plug.DeepSeekIn\CJ.Plug.DeepSeekIn.csproj" />
   </ItemGroup>
 
 </Project>

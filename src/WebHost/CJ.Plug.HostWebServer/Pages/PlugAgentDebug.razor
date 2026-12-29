@@ -14,12 +14,12 @@
         <MudIcon Icon="@Icons.Material.Filled.SmartToy" Class="mr-2" />工作流 Agent（P8 消费链调试入口）
     </MudText>
 
-    @* ── 安全口径（D2=A）：入口收敛 + 显式确认，审批门控待 P8.4 ── *@
+    @* ── 安全口径（D3=B）：危险工具走 SignalR 同步确认闸门 ── *@
     <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-4">
         <MudText Typo="Typo.body2">
             本页的工具 = 平台里<b>已发布的工作流</b>，调用即<b>触发真实执行</b>（可能是工位机动作）。
-            当前阶段（D2=A）工具的 <code>IsDangerous</code> 为 <code>false</code>，<b>没有审批门控</b>，
-            安全边界完全依赖「本页是唯一入口 + 你在下面勾选确认」。审批流程见 P8.4。
+            标为 <code>IsDangerous=true</code> 的工具会弹出实时确认闸门，30 秒未裁决自动拒绝。
+            提示词/模型/工具白名单统一在「Agent 配置中心」维护。
         </MudText>
     </MudAlert>
 
@@ -96,6 +96,7 @@
             </MudPaper>
         }
     </MudPaper>
+    <PlugApprovalPrompt />
 </MudContainer>
 
 @code {

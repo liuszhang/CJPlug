@@ -5,7 +5,7 @@
 <PageTitle>单元测试</PageTitle>
 
 
-@using CJ.Plug.DeekSeekIn
+@using CJCore.LLM.Abstractions
 @using CJ.Plug.Models.EventAggregator
 @using CJ.Plug.Models.Extensions
 @using CJ.Plug.Models.LogModels
@@ -17,7 +17,7 @@
 @using Serilog
 
 @inject MainApiClient MainApiClient;
-@inject IDeepSeekService DeepSeekService
+@inject ILLMChatService LlmChatService
 @inject ISnackbar Snackbar;
 
 
@@ -143,7 +143,10 @@
     {
         Processing = true;
         //var response = await MainApiClient.GetAllJobsAsync();
-        var result = DeepSeekService.Ask("1+1等于几？");
+        var result = LlmChatService.CompleteStreamingAsync(new List<ChatMessage>
+        {
+            new() { Role = "user", Content = "1+1等于几？" }
+        });
         var Answer = "AI:";
         await foreach (var response in result)
         {

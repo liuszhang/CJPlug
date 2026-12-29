@@ -1,5 +1,4 @@
 ﻿using CJ.Plug.AI.Pages;
-using CJ.Plug.DeekSeekIn;
 using CJCore.Framework.Abstractions;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -26,7 +25,6 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IModuleAccessDeclaration>(
             new ModuleAccessDeclaration("plug-ai", ["*"], "AI 助手"));
 
-        services.AddScoped<IDeepSeekService, DeepSeekService>();
         services.AddAIChatServices();
 
         return services;

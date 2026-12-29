@@ -2,10 +2,6 @@ using CJ.Plug.AuditApi;
 using CJ.Plug.GuacamoleApi;
 using CJ.Plug.GuacamoleUI;
 using CJ.Plug.HomePage;
-using CJ.Plug.LlmConfig;
-using CJ.Plug.LicenseApi;
-using CJ.Plug.LicenseUI;
-using CJ.Plug.LlmConfigApi;
 using CJ.Plug.Models.Contracts;
 using CJ.Plug.Models.Services;
 using Microsoft.AspNetCore.Builder;
@@ -52,8 +48,7 @@ namespace CJ.Plug.ModuleConfig
             // Guacamole 远程桌面模块
             services.AddGuacamoleUIPageServices();
 
-            // LLM 配置模块
-            services.AddLlmConfigPageModuleServices();
+            // LLM 配置已归一到 CJCore /llm-config（AddCJCoreLLM），旧 CJ.Plug.LlmConfig UI 退役。
 
             // ── P7.1a（2026-10-30）：CJPlug 私有系统配置模块已退役 ──
             // 页面写侧早已由 CJCore 通用配置页 /system-config 接管（P7.1）；
@@ -61,8 +56,8 @@ namespace CJ.Plug.ModuleConfig
             // IRemoteViewModeProvider（宿主实现见 HostWebServer/SystemConfig/CJCoreRemoteViewModeProvider）。
             // 删掉的是整个 SystemConfigModule 目录（页面 / Api / ApiClient / Model 四个项目）与 SystemConfigItems 表。
 
-            //许可证管理模块
-            services.AddLicenseModulePageServices();
+            // CJPlug 单独授权功能已全删：/LicenseManage、UnlockDialog、升级弹窗与码支付订单均退役；
+            // 设备许可唯一真源 = CJCore AddCJCoreLicense（匿名 /license 页 + /api/license/*）。
 
             return services;
         }
@@ -93,11 +88,16 @@ namespace CJ.Plug.ModuleConfig
             // Guacamole 远程桌面模块API
             services.AddGuacamoleApiServices();
 
-            // 许可证模块API
-            services.AddLicenseModuleApiServices();
+            // 旧 Licenses 表纯建模登记（冻结只读、不读写数据）：
+            // ⚠ 5066 宿主实际调用的是本方法 ConfigModuleApiServices()，不是 ConfigModuleDbConfigServices()；
+            //   登记必须落在这里，否则自动迁移判删表并归档为 _dropped_Licenses_*。
+            services.AddSingleton<IModuleBusinessDbConfig, LegacyLicenseTableDbConfig>();
 
-            // LLM 配置模块API
-            services.AddLlmConfigModuleApiServices();
+            // 旧 LLM 配置模块 API / 适配层 / 种子已彻底清理 —— 真源统一为 CJCore AddCJCoreLLM（LLM_* 表）。
+            //   ⚠ 但历史四表（LlmProviders/LlmModelConfigs/McpServerConfigs/McpConfigPaths）必须保留
+            //   模型登记（与 ConfigModuleDbConfigServices 同集合），否则独立宿主 5066 的 DataDbContext
+            //   模型缺表 ⇒ 自动迁移判「模型整体回退」⇒ 批量归档闸门 fail-fast、服务起不来。
+            services.AddSingleton<IModuleBusinessDbConfig, CJ.Plug.LlmConfigModel.DbContext.LlmConfigDbConfig>();
 
             return services;
         }
@@ -110,7 +110,7 @@ namespace CJ.Plug.ModuleConfig
         /// 共用同一个 <c>main.db</c> 与同一份 <c>__CjModelSnapshot</c>。CJCore 自动迁移按「模型 vs 实际库」diff，
         /// 因此两个宿主的 <c>DataDbContext</c> <b>模型集必须一致</b>，否则后启动的「小模型」宿主会判定
         /// 「模型整体回退」要删表 ⇒ fail-fast ⇒ 5066 起不来。
-        /// 但直接调 <see cref="ConfigModuleApiServices"/> 会把各模块的 API 客户端（LicenseApiClient 等）也带进
+        /// 但直接调 <see cref="ConfigModuleApiServices"/> 会把各模块的 API 客户端也带进
         /// 5066，页面组件随即通过 HttpClient <b>自调用 localhost:5066</b>，连接不释放而累积（实测 17677 条
         /// ESTABLISHED）⇒ WSAENOBUFS(10055) ⇒ 服务事实上不可用。建模只需要 DbConfig，故只注册这一部分。
         /// </remarks>
@@ -119,7 +119,9 @@ namespace CJ.Plug.ModuleConfig
             services.AddSingleton<IModuleBusinessDbConfig, CJ.Plug.AuditApi.DbContext.AuditModuleDbConfig>();
             services.AddSingleton<IModuleBusinessDbConfig, CJ.Plug.FileManageApi.DbContext.FileModuleDbConfig>();
             services.AddSingleton<IModuleBusinessDbConfig, CJ.Plug.JobManageApi.DbContext.JobModuleDbConfig>();
-            services.AddSingleton<IModuleBusinessDbConfig, CJ.Plug.LicenseApi.DbContext.LicenseModuleDbConfig>();
+            // 旧 Licenses 表冻结只读（纯建模登记防批量归档闸门，运行期不读写旧 AES 码）。
+            services.AddSingleton<IModuleBusinessDbConfig, LegacyLicenseTableDbConfig>();
+            // 历史表冻结只读（Phase 0 后运行期不再写入）：保留模型登记以免自动迁移把旧 LlmProviders 等表归档。
             services.AddSingleton<IModuleBusinessDbConfig, CJ.Plug.LlmConfigModel.DbContext.LlmConfigDbConfig>();
             services.AddSingleton<IModuleBusinessDbConfig, CJ.Plug.MCPToolsManageApi.DbContext.MCPToolsManageDbConfig>();
             services.AddSingleton<IModuleBusinessDbConfig, CJ.Plug.PDZModels.DbContext.PDZModuleDbConfig>();
@@ -157,11 +159,10 @@ namespace CJ.Plug.ModuleConfig
             // Guacamole 远程桌面模块API
             app.AddGuacamoleApi();
 
-            // 许可证模块API
-            app.AddLicenseModuleApi();
+            // 设备许可端点 /license 与 /api/license/* 由 CJCore MapCJCoreLicense() 唯一映射。
 
-            // LLM 配置模块API
-            app.AddLlmConfigModuleApi();
+            // Phase 0（B2）：旧 /api/llm 端点已退役（与 CJCore LLMConfigApi 同路由同名会冲突），
+            //   CJPlug 页面经进程内适配层直读 CJCore LLM_* 表。
 
             return app;
         }

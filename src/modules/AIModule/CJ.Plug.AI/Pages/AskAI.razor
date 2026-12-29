@@ -1,7 +1,9 @@
 @using CJ.Plug.AIChat.Components.Pages.Chat
 @using CJ.Plug.ApiClient.Contracts
-@using CJ.Plug.DeekSeekIn
-@using CJ.Plug.LlmConfigApiClient
+@using CJCore.Modules.LLM.Api.Services
+@using CJCore.Modules.LLM.Model
+@using CoreChatMessage = CJCore.LLM.Abstractions.ChatMessage
+@using ILLMChatService = CJCore.LLM.Abstractions.ILLMChatService
 @using CJ.Plug.SharedPages.Contracts
 @using Microsoft.AspNetCore.Components.Authorization
 @using MudBlazor
@@ -9,8 +11,8 @@
 @using Radzen.Blazor
 
 
-@inject IDeepSeekService DeepSeekService
-@inject ILlmConfigApiClient LlmConfigApiClient
+@inject ILLMChatService LlmChatService
+@inject ILLMConfigService LlmConfigService
 
 <MudTextField @bind-Value="@Question" Immediate
               Placeholder="智能命令" Margin="Margin.Dense" Variant="Variant.Outlined"
@@ -47,7 +49,7 @@
                     @if (_defaultModelInfo != null)
                     {
                         <MudChip T="string" Icon="@Icons.Material.Filled.SmartToy" Color="Color.Info" Size="Size.Small" Variant="Variant.Outlined">
-                            当前模型：@_defaultModelInfo.ProviderDisplayName / @_defaultModelInfo.ModelDisplayName
+                            当前模型：@_defaultModelInfo.Value.Provider.DisplayName / @_defaultModelInfo.Value.Model.DisplayName
                         </MudChip>
                     }
                     else
@@ -72,8 +74,7 @@
     private List<ChatUser> users = new();
     private List<ChatMessage> messages = new();
     ChatMessage TmpMessage = new ChatMessage();
-    private DefaultModelInfoResponse? _defaultModelInfo;
-    private string? _mcpConnectionString;
+    private (LlmProvider Provider, LlmModelConfig Model)? _defaultModelInfo;
 
     protected override async Task OnInitializedAsync()
     {
@@ -89,41 +90,19 @@
             new ChatMessage { Content = "wake up!", UserId = "user1", Timestamp = DateTime.Now.AddMinutes(-30) },
         });
 
-        // 从 LLM 配置加载默认模型信息
+        await LoadDefaultModelInfoAsync();
+    }
+
+    private async Task LoadDefaultModelInfoAsync()
+    {
         try
         {
-            _defaultModelInfo = await LlmConfigApiClient.GetDefaultModelInfoAsync();
+            var (provider, model) = await LlmConfigService.GetDefaultModelInfoAsync();
+            _defaultModelInfo = provider is not null && model is not null ? (provider, model) : null;
         }
         catch (Exception ex)
         {
             Console.WriteLine($"[AskAI] 加载默认模型配置失败: {ex.Message}");
-        }
-
-        // 加载 MCP Server 配置
-        await LoadMcpConfigAsync();
-    }
-
-    private async Task LoadMcpConfigAsync()
-    {
-        try
-        {
-            var mcpConfigs = await LlmConfigApiClient.GetMcpServerConfigsAsync();
-            var mcpConfig = mcpConfigs.FirstOrDefault(c => c.IsEnabled && !string.IsNullOrEmpty(c.ConnectionString));
-            if (mcpConfig != null)
-            {
-                _mcpConnectionString = mcpConfig.ConnectionString;
-                Console.WriteLine($"[AskAI] MCP Server 已启用: {_mcpConnectionString}");
-            }
-            else
-            {
-                _mcpConnectionString = null;
-                Console.WriteLine($"[AskAI] MCP Server 未启用或未配置");
-            }
-        }
-        catch (Exception ex)
-        {
-            _mcpConnectionString = null;
-            Console.WriteLine($"[AskAI] 加载 MCP 配置失败: {ex.Message}");
         }
     }
 
@@ -197,16 +176,7 @@
 
     private async Task RefreshDefaultModelInfo()
     {
-        try
-        {
-            _defaultModelInfo = await LlmConfigApiClient.GetDefaultModelInfoAsync();
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"[AskAI] 加载默认模型配置失败: {ex.Message}");
-        }
-
-        await LoadMcpConfigAsync();
+        await LoadDefaultModelInfoAsync();
     }
 
     private async Task TestDeepSeek(string? Question)
@@ -216,55 +186,24 @@
         StateHasChanged();
         Answer += "AI:";
 
-        // 诊断日志：记录当前模型配置
-        if (_defaultModelInfo != null)
+        // CJCore 统一 LLM 出站：默认模型由 LLM_* 真源解析；MCP 工具能力统一走 IToolRegistry + Agent 审批链
+        if (_defaultModelInfo is { } info)
         {
-            Console.WriteLine($"[AskAI] ProviderName={_defaultModelInfo.ProviderName}, ApiBaseUrl={_defaultModelInfo.ApiBaseUrl}, ModelName={_defaultModelInfo.ModelName}, ApiKey={(string.IsNullOrEmpty(_defaultModelInfo.ApiKey) ? "(empty)" : (_defaultModelInfo.ApiKey.Length > 8 ? _defaultModelInfo.ApiKey[..8] + "..." : _defaultModelInfo.ApiKey))}");
+            Console.WriteLine($"[AskAI] Provider={info.Provider.Name}, ApiBaseUrl={info.Provider.ApiBaseUrl}, Model={info.Model.ModelName}, ApiKey={(string.IsNullOrEmpty(info.Provider.ApiKey) ? "(empty)" : (info.Provider.ApiKey.Length > 8 ? info.Provider.ApiKey[..8] + "..." : info.Provider.ApiKey))}");
         }
         else
         {
-            Console.WriteLine("[AskAI] _defaultModelInfo is null, will fallback to default Ollama");
+            Console.WriteLine("[AskAI] 未解析到默认模型，由 CJCore 兜底配置");
         }
 
-        if (_defaultModelInfo == null)
+        await foreach (var response in LlmChatService.CompleteStreamingAsync(new List<CoreChatMessage>
         {
-            // 无可用模型配置，回退到默认 Ollama
-            Console.WriteLine("[AskAI] Branch: NULL → fallback Ollama");
-            await foreach (var response in DeepSeekService.AskWithTool(Question, _mcpConnectionString))
-            {
-                Answer += response;
-                TmpMessage.Content += response;
-                StateHasChanged();
-            }
-        }
-        else if (_defaultModelInfo.ProviderName.Contains("ollama", StringComparison.OrdinalIgnoreCase))
+            new() { Role = "user", Content = Question ?? string.Empty }
+        }))
         {
-            // Ollama 类型供应商 - 使用配置的端点和模型
-            Console.WriteLine($"[AskAI] Branch: OLLAMA → endpoint={_defaultModelInfo.ApiBaseUrl}, model={_defaultModelInfo.ModelName}");
-            var endpoint = new Uri(_defaultModelInfo.ApiBaseUrl);
-            await foreach (var response in DeepSeekService.AskWithTool(Question, endpoint, _defaultModelInfo.ModelName, _mcpConnectionString))
-            {
-                Answer += response;
-                TmpMessage.Content += response;
-                StateHasChanged();
-            }
-        }
-        else
-        {
-            // 通用 OpenAI 兼容供应商（OpenRouter / LM Studio / vLLM / 自定义端点等）
-            // 使用配置的 ApiBaseUrl + ApiKey + ModelName 发起请求
-            Console.WriteLine($"[AskAI] Branch: GENERIC → url={_defaultModelInfo.ApiBaseUrl}, model={_defaultModelInfo.ModelName}");
-            await foreach (var response in DeepSeekService.StreamChatCompletionAsync(
-                Question,
-                _defaultModelInfo.ApiBaseUrl,
-                _defaultModelInfo.ApiKey ?? string.Empty,
-                _defaultModelInfo.ModelName,
-                _mcpConnectionString))
-            {
-                Answer += response;
-                TmpMessage.Content += response;
-                StateHasChanged();
-            }
+            Answer += response;
+            TmpMessage.Content += response;
+            StateHasChanged();
         }
 
         Answer += "\n以上。";

@@ -113,6 +113,8 @@
     <ProjectReference Include="..\..\Core\CJ.Plug.Models\CJ.Plug.Models.csproj" />
     <!-- Aspire ServiceDefaults（AddServiceDefaults / 服务专属配置加载） -->
     <ProjectReference Include="..\..\..\..\CJCore\src\Framework\CJCore.AspireHost.ServiceDefaults\CJCore.AspireHost.ServiceDefaults.csproj" />
+    <!-- S1：Program.cs 管道直接调用 app.UseCJCoreLicense() -->
+    <ProjectReference Include="..\..\..\..\CJCore\src\Modules\License\CJCore.Modules.License\CJCore.Modules.License.csproj" />
   </ItemGroup>
 
 </Project>

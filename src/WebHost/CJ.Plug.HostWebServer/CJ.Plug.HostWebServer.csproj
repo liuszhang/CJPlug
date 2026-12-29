@@ -71,8 +71,11 @@
     <ProjectReference Include="..\..\..\..\CJCore\src\Modules\Agent\CJCore.Agent.Abstractions\CJCore.Agent.Abstractions.csproj" />
     <ProjectReference Include="..\..\..\..\CJCore\src\Modules\LLM\CJCore.LLM.Abstractions\CJCore.LLM.Abstractions.csproj" />
     <ProjectReference Include="..\..\..\..\CJCore\src\Modules\LLM\CJCore.LLM.LLMClient\CJCore.LLM.LLMClient.csproj" />
+    <!-- Phase 0（B2）：AddCJCoreLLM / ILLMConfigService / DbLLMConfigReader（LLM_* 唯一真源） -->
+    <ProjectReference Include="..\..\..\..\CJCore\src\Modules\LLM\CJCore.Modules.LLM\CJCore.Modules.LLM.csproj" />
+    <!-- S1（2026-12-29）：AddCJCoreLicense / MapCJCoreLicense / ILicenseProductProfile（.lic 设备许可唯一真源） -->
+    <ProjectReference Include="..\..\..\..\CJCore\src\Modules\License\CJCore.Modules.License\CJCore.Modules.License.csproj" />
     <!-- P8.3.1：平台默认模型的来源（AskAI 页面同一份配置，不另建模型配置真理源）。 -->
-    <ProjectReference Include="..\..\modules\LlmConfigModule\CJ.Plug.LlmConfigApiClient\CJ.Plug.LlmConfigApiClient.csproj" />
   </ItemGroup>
 
   <ItemGroup>
@@ -133,5 +136,12 @@
     <Touch Files="$(OutputPath)wwwroot\_content\_rcl_copied.stamp" AlwaysCreate="true" />
 
   </Target>
+
+  <!-- CJPlug 产品许可画像（license-profiles/cjplug.json）：运行时/打包工具/签发中心**单一真源**。
+       2026-12-29 S1：嵌入程序集，避免部署漏拷导致启动缺画像。 -->
+  <ItemGroup>
+    <EmbeddedResource Include="Licensing\license-profiles\cjplug.json"
+                      LogicalName="CJ.Plug.HostWebServer.Licensing.license-profiles.cjplug.json" />
+  </ItemGroup>
 
 </Project>

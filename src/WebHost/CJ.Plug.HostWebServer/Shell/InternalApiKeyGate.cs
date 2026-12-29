@@ -174,12 +174,15 @@ public static class InternalApiKeyGate
     /// <item><c>/api/plug/executeMcpTool</c> —— 外部 MCP 客户端调用（D-P5-9=A 保持匿名）；</item>
     /// <item><c>/api/audit/log</c> —— 审计上报，调用量大且已由 AuditApi 自身承载（避免审计链被 401 打断）；</item>
     /// <item><c>/api/diagnostics</c> —— 本机制的诊断端点自身。</item>
+    /// <item><c>/api/license</c> —— CJCore 设备许可匿名面（status / request-code / import）：
+    ///   EnforceWrite 下若拦住 /api/license/import 会重演「许可无效 ⇒ 导不进许可」死锁。</item>
     /// </list>
     /// </summary>
     private static bool IsExcludedFromGate(PathString path)
         => path.StartsWithSegments("/api/plug/executeMcpTool", StringComparison.OrdinalIgnoreCase)
         || path.StartsWithSegments("/api/audit", StringComparison.OrdinalIgnoreCase)
         || path.StartsWithSegments("/api/diagnostics", StringComparison.OrdinalIgnoreCase)
+        || path.StartsWithSegments("/api/license", StringComparison.OrdinalIgnoreCase)
         // 认证与个人中心自带 cookie/bearer 校验，不需要内部密钥
         || path.StartsWithSegments("/api/three-role", StringComparison.OrdinalIgnoreCase)
         || path.StartsWithSegments("/api/personal-center", StringComparison.OrdinalIgnoreCase);

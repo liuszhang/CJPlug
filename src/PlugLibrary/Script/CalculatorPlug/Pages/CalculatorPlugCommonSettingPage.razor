@@ -1,5 +1,5 @@
 @using BlazorMonaco.Editor
-@using CJ.Plug.DeekSeekIn
+@using CJCore.LLM.Abstractions
 @using CJ.Plug.Models.Plug
 @using CJ.Plug.PlugBaseCore.Models
 @using CalculatorPlug.Services
@@ -14,7 +14,7 @@
 @using System.Text.Json
 @using System.Text
 
-@inject IDeepSeekService DeepSeekService
+@inject ILLMChatService LlmChatService
 @inject IJSRuntime JS
 
 <MudStack>
@@ -111,7 +111,10 @@
 
         try
         {
-            await foreach (var response in DeepSeekService.Ask(prompt))
+            await foreach (var response in LlmChatService.CompleteStreamingAsync(new List<ChatMessage>
+            {
+                new() { Role = "user", Content = prompt }
+            }))
             {
                 if (!string.IsNullOrEmpty(response))
                 {
