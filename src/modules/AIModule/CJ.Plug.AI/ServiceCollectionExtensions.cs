@@ -1,4 +1,5 @@
 ﻿using CJ.Plug.AI.Pages;
+using CJ.Plug.AI.Services;
 using CJCore.Framework.Abstractions;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -27,6 +28,9 @@ public static class ServiceCollectionExtensions
 
         services.AddAIChatServices();
 
+        // 2026-12-29《CJPlug-智能命令改CjDrawer抽屉方案》：AppBar 按钮与布局级抽屉之间的每电路开关总线
+        services.AddScoped<AskAIDrawerHub>();
+
         return services;
     }
 
@@ -43,7 +47,8 @@ public static class ServiceCollectionExtensions
         {
             // AccessKey 与模块 ModuleId 对齐（P6 模块启停 / 功能键门控口径）
             appBarService.AddAppBarItem<AskAI>("plug-ai");
-            //Console.WriteLine("Add Ai APPBAR Item.");
+            // 抽屉本体必须注册到 MudLayout 直接子级（AppBar 内放 MudDrawer 会被裁剪打不开）
+            appBarService.AddAppBarDrawer<AskAIDrawer>();
             return base.InitializeAsync(cancellationToken);
         }
     }

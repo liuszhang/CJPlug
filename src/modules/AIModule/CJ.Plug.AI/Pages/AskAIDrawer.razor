@@ -1,0 +1,153 @@
+@using CJ.Plug.AI.Services
+@using CJ.Plug.ApiClient.Contracts
+@using CJCore.Modules.LLM.Api.Services
+@using CJCore.Modules.LLM.Model
+@using CoreChatMessage = CJCore.LLM.Abstractions.ChatMessage
+@using ILLMChatService = CJCore.LLM.Abstractions.ILLMChatService
+@using CJ.Plug.SharedPages.Contracts
+@using Microsoft.AspNetCore.Components.Authorization
+@using MudBlazor
+@using Radzen.Blazor
+@implements IDisposable
+
+@inject ILLMChatService LlmChatService
+@inject ILLMConfigService LlmConfigService
+@inject AskAIDrawerHub Hub
+
+@* 「智能命令」抽屉本体：经 AIModule.InitializeAsync 的 AddAppBarDrawer 注册到 MudLayout 直接子级。
+   外壳走框架统一 CjDrawer（与 CJOntology AgentChatDrawer 同款），内容保留 RadzenChat 单轮流式内核。 *@
+<CjDrawer Open="@Hub.IsOpen" OpenChanged="OnOpenChangedAsync"
+          WidthOverride="min(72vw, 720px)"
+          ClipMode="DrawerClipMode.Always"
+          TitleIcon="@Icons.Material.Filled.SmartToy"
+          Title="智能命令"
+          BodyClass="pa-0"
+          BodyOverflow="CjDrawerBodyOverflow.Hidden">
+    <HeaderActions>
+        @if (_defaultModelInfo is { } info)
+        {
+            <MudChip T="string" Icon="@Icons.Material.Filled.SmartToy" Color="Color.Info"
+                     Size="Size.Small" Variant="Variant.Outlined">
+                当前模型：@info.Provider.DisplayName / @info.Model.DisplayName
+            </MudChip>
+        }
+        else
+        {
+            <MudChip T="string" Icon="@Icons.Material.Filled.Warning" Color="Color.Warning"
+                     Size="Size.Small" Variant="Variant.Outlined">
+                未配置默认模型
+            </MudChip>
+        }
+    </HeaderActions>
+
+    <ChildContent>
+        <div class="d-flex flex-column" style="height:100%;min-height:0;">
+            <RadzenChat @ref="basicChat"
+                        CurrentUserId="user1"
+                        Users="@users"
+                        ShowUsers="false"
+                        Messages="@messages"
+                        MessagesChanged="@OnMessagesChanged"
+                        Placeholder="咨询或命令执行..."
+                        Style="height:100%;width:100%;"
+                        ShowTypingIndicator="true"
+                        MessageSent="@OnMessageSent" />
+        </div>
+    </ChildContent>
+</CjDrawer>
+
+@code {
+    private RadzenChat? basicChat;
+    private List<ChatUser> users = new();
+    private List<ChatMessage> messages = new();
+    private (LlmProvider Provider, LlmModelConfig Model)? _defaultModelInfo;
+
+    protected override void OnInitialized()
+    {
+        users.AddRange(new[]
+        {
+            new ChatUser { Id = "user1", Name = "ME", Color = "#1976d2" },
+            new ChatUser { Id = "user2", Name = "AI", Color = "#388e3c" },
+        });
+
+        Hub.StateChanged += OnHubStateChanged;
+    }
+
+    private void OnHubStateChanged()
+    {
+        // 统一回到渲染器同步上下文；打开沿 = 新会话：清空历史消息并刷新默认模型信息
+        // （与 CJOntology AgentChatDrawer 口径一致）
+        _ = InvokeAsync(() =>
+        {
+            if (Hub.IsOpen)
+            {
+                messages.Clear();
+                _ = LoadDefaultModelInfoAsync();
+            }
+            StateHasChanged();
+        });
+    }
+
+    private Task OnOpenChangedAsync(bool open)
+    {
+        if (open) Hub.Open();
+        else Hub.Close();
+        return Task.CompletedTask;
+    }
+
+    private async Task LoadDefaultModelInfoAsync()
+    {
+        try
+        {
+            var (provider, model) = await LlmConfigService.GetDefaultModelInfoAsync();
+            _defaultModelInfo = provider is not null && model is not null ? (provider, model) : null;
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[AskAIDrawer] 加载默认模型配置失败: {ex.Message}");
+        }
+    }
+
+    async void OnMessageSent(ChatMessage message)
+    {
+        await TestDeepSeek(message.Content);
+    }
+
+    void OnMessagesChanged(IEnumerable<ChatMessage> newMessages)
+    {
+        messages = newMessages.ToList();
+        StateHasChanged();
+    }
+
+    private async Task TestDeepSeek(string? question)
+    {
+        var reply = new ChatMessage { Content = "", UserId = "user2", Timestamp = DateTime.Now };
+        messages.Add(reply);
+        StateHasChanged();
+
+        // CJCore 统一 LLM 出站：默认模型由 LLM_* 真源解析；MCP 工具能力统一走 IToolRegistry + Agent 审批链
+        if (_defaultModelInfo is { } info)
+        {
+            Console.WriteLine($"[AskAIDrawer] Provider={info.Provider.Name}, ApiBaseUrl={info.Provider.ApiBaseUrl}, Model={info.Model.ModelName}, ApiKey={(string.IsNullOrEmpty(info.Provider.ApiKey) ? "(empty)" : (info.Provider.ApiKey.Length > 8 ? info.Provider.ApiKey[..8] + "..." : info.Provider.ApiKey))}");
+        }
+        else
+        {
+            Console.WriteLine("[AskAIDrawer] 未解析到默认模型，由 CJCore 兜底配置");
+        }
+
+        await foreach (var response in LlmChatService.CompleteStreamingAsync(new List<CoreChatMessage>
+        {
+            new() { Role = "user", Content = question ?? string.Empty }
+        }))
+        {
+            reply.Content += response;
+            StateHasChanged();
+        }
+    }
+
+    public void Dispose()
+    {
+        Hub.StateChanged -= OnHubStateChanged;
+    }
+}

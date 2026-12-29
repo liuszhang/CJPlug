@@ -21,6 +21,8 @@
   <ItemGroup>
     <!-- CJCore 模块契约（2026-10-29 接入 P2）：AIModule 直接依赖 IAppBarService / ModuleBase -->
     <ProjectReference Include="..\..\..\..\..\CJCore\src\Framework\CJCore.Framework.Abstractions\CJCore.Framework.Abstractions.csproj" />
+    <!-- 2026-12-29《CJPlug-智能命令改CjDrawer抽屉方案》：CjDrawer 统一抽屉壳 + CjAgentChatRobotIcon -->
+    <ProjectReference Include="..\..\..\..\..\CJCore\src\Framework\CJCore.Framework.UI\CJCore.Framework.UI.csproj" />
     <ProjectReference Include="..\..\..\Core\CJ.Plug.SharedPages\CJ.Plug.SharedPages.csproj" />
     <ProjectReference Include="..\..\..\..\..\CJCore\src\Modules\LLM\CJCore.Modules.LLM.Api\CJCore.Modules.LLM.Api.csproj" />
     <ProjectReference Include="..\CJ.Plug.AIChat\CJ.Plug.AIChat.csproj" />
