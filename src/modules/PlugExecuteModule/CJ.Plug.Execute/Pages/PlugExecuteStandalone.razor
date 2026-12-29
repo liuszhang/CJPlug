@@ -47,6 +47,12 @@
 
 @layout BasicLayout
 
+@* 本页使用 BasicLayout（不经过 FrameworkLayout 的 AppBarDrawer 槽），
+   因此 PlugRuntimeHost 提供的 <RadzenTheme> / <RadzenComponents> 不会渲染。
+   2026-12-29 布局塌陷根因：缺 Radzen 主题 CSS ⇒ .rz-splitter 无 display:flex，
+   四层 RadzenSplitter 全退化为块级纵向堆叠。页面级补回，仅本页生效、不产生重复 link。 *@
+<RadzenTheme Theme="material" />
+
 @inject HubConnectionManagerService HubConnectionManagerService
 @inject MainApiClient MainApiClient
 @inject IElsaStudioService ElsaStudioService
@@ -180,6 +186,10 @@
 
     </CascadingValue>
 </CascadingValue>
+
+@* Radzen 弹窗/提示/工具提示的 JS 互操作宿主（与 PlugRuntimeHost 同口径） *@
+<RadzenComponents />
+
 @code {
     [Parameter]
     public string PlugDefinitionId { get; set; } = default!;

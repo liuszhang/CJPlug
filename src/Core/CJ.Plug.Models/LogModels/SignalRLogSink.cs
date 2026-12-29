@@ -226,6 +226,7 @@ public class SignalRLogSink : ILogEventSink, IDisposable
             Type = logEvent.Level.ToString(),
             Author = _loggerName,
             Description = renderedMessage,
+            Receiver = receiverId,
         };
 
         switch (logType)

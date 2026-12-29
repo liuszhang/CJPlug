@@ -2,20 +2,20 @@
 @using CJ.Plug.ApiClient.Contracts
 @using CJCore.Modules.LLM.Api.Services
 @using CJCore.Modules.LLM.Model
-@using CoreChatMessage = CJCore.LLM.Abstractions.ChatMessage
-@using ILLMChatService = CJCore.LLM.Abstractions.ILLMChatService
 @using CJ.Plug.SharedPages.Contracts
 @using Microsoft.AspNetCore.Components.Authorization
 @using MudBlazor
 @using Radzen.Blazor
 @implements IDisposable
 
-@inject ILLMChatService LlmChatService
+@inject IPlugAgentChatService Chat
 @inject ILLMConfigService LlmConfigService
 @inject AskAIDrawerHub Hub
 
 @* 「智能命令」抽屉本体：经 AIModule.InitializeAsync 的 AddAppBarDrawer 注册到 MudLayout 直接子级。
-   外壳走框架统一 CjDrawer（与 CJOntology AgentChatDrawer 同款），内容保留 RadzenChat 单轮流式内核。 *@
+   外壳走框架统一 CjDrawer（与 CJOntology AgentChatDrawer 同款）；
+   2026-12-29《CJPlug 智能命令接入 Agent 工具链方案》D1=A：内容切到 IPlugAgentChatService，
+   由宿主侧 ask-ai-agent 提供工具循环与危险工具审批（非流式一次性结果 + 等待态，D4=A）。 *@
 <CjDrawer Open="@Hub.IsOpen" OpenChanged="OnOpenChangedAsync"
           WidthOverride="min(72vw, 720px)"
           ClipMode="DrawerClipMode.Always"
@@ -24,7 +24,14 @@
           BodyClass="pa-0"
           BodyOverflow="CjDrawerBodyOverflow.Hidden">
     <HeaderActions>
-        @if (_defaultModelInfo is { } info)
+        @if (!string.IsNullOrWhiteSpace(Chat.EffectiveModelName))
+        {
+            <MudChip T="string" Icon="@Icons.Material.Filled.SmartToy" Color="Color.Info"
+                     Size="Size.Small" Variant="Variant.Outlined">
+                当前模型：@Chat.EffectiveModelName
+            </MudChip>
+        }
+        else if (_defaultModelInfo is { } info)
         {
             <MudChip T="string" Icon="@Icons.Material.Filled.SmartToy" Color="Color.Info"
                      Size="Size.Small" Variant="Variant.Outlined">
@@ -75,7 +82,7 @@
 
     private void OnHubStateChanged()
     {
-        // 统一回到渲染器同步上下文；打开沿 = 新会话：清空历史消息并刷新默认模型信息
+        // 统一回到渲染器同步上下文；打开沿 = 新会话：清空历史消息并刷新生效模型信息
         // （与 CJOntology AgentChatDrawer 口径一致）
         _ = InvokeAsync(() =>
         {
@@ -111,7 +118,14 @@
 
     async void OnMessageSent(ChatMessage message)
     {
-        await TestDeepSeek(message.Content);
+        try
+        {
+            await SendAsync(message.Content);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[AskAIDrawer] Agent 对话异常: {ex.Message}");
+        }
     }
 
     void OnMessagesChanged(IEnumerable<ChatMessage> newMessages)
@@ -120,28 +134,32 @@
         StateHasChanged();
     }
 
-    private async Task TestDeepSeek(string? question)
+    private async Task SendAsync(string? question)
     {
-        var reply = new ChatMessage { Content = "", UserId = "user2", Timestamp = DateTime.Now };
+        // 非流式一次性结果（D4=A）：先落等待态占位气泡，避免工具执行 / 危险工具审批期间像卡死
+        var reply = new ChatMessage
+        {
+            Content = PlugAgentChatFormat.ThinkingText,
+            UserId = "user2",
+            Timestamp = DateTime.Now
+        };
         messages.Add(reply);
         StateHasChanged();
 
-        // CJCore 统一 LLM 出站：默认模型由 LLM_* 真源解析；MCP 工具能力统一走 IToolRegistry + Agent 审批链
-        if (_defaultModelInfo is { } info)
+        try
         {
-            Console.WriteLine($"[AskAIDrawer] Provider={info.Provider.Name}, ApiBaseUrl={info.Provider.ApiBaseUrl}, Model={info.Model.ModelName}, ApiKey={(string.IsNullOrEmpty(info.Provider.ApiKey) ? "(empty)" : (info.Provider.ApiKey.Length > 8 ? info.Provider.ApiKey[..8] + "..." : info.Provider.ApiKey))}");
+            var result = await Chat.SendAsync(question ?? string.Empty);
+            reply.Content = PlugAgentChatFormat.ComposeReply(result);
         }
-        else
+        catch (Exception ex)
         {
-            Console.WriteLine("[AskAIDrawer] 未解析到默认模型，由 CJCore 兜底配置");
+            Console.WriteLine($"[AskAIDrawer] Agent 调用异常: {ex.Message}");
+            reply.Content = PlugAgentChatFormat.HumanizeError(
+                PlugAgentChatResult.Fail("执行失败", PlugAgentChatErrorKinds.ExecutionFailed));
         }
-
-        await foreach (var response in LlmChatService.CompleteStreamingAsync(new List<CoreChatMessage>
+        finally
         {
-            new() { Role = "user", Content = question ?? string.Empty }
-        }))
-        {
-            reply.Content += response;
+            reply.Timestamp = DateTime.Now;
             StateHasChanged();
         }
     }

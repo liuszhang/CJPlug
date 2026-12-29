@@ -67,6 +67,9 @@ public class MainHub(IStationService stationService):Hub
 
     public async Task CommonLog(string context,string log)
     {
+        // 历史日志先入有界内存队列（log 已是 LogModel JSON），供 ExecuteLogs 首渲染恢复；
+        // 与实时广播 100% 同口径，且覆盖站服经 Hub 上报的日志。
+        GlobalLogCollector.AddMessage(log);
         //var eventName = (HubEventNameEnum.CommonLog.ToString() + context).Trim();
         //await Clients.All.SendAsync(eventName, log);
         await Clients.All.SendAsync(LogTypeEnum.CommonLog.ToString(),context, log);

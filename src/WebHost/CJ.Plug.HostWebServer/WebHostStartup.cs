@@ -455,7 +455,14 @@ public static class WebHostStartup
         services.AddSingleton<CJ.Plug.HostWebServer.Agent.Scenarios.WorkflowLlmAgent>();
         services.AddSingleton<CJ.Plug.HostWebServer.Agent.Scenarios.KnowledgeChatAgent>();
         services.AddSingleton<CJ.Plug.HostWebServer.Agent.Scenarios.StationOpsAgent>();
+        // 2026-12-29《CJPlug 智能命令接入 Agent 工具链方案》D3=C / D5=A：
+        // 智能命令 / AskAI 专属 Agent + 契约适配器 + 全站唯一审批弹窗覆盖层
+        services.AddSingleton<CJ.Plug.HostWebServer.Agent.Scenarios.AskAiAgent>();
         services.AddSingleton<CJ.Plug.HostWebServer.Agent.Scenarios.PlugScenarioAgentRegistry>();
+        services.AddSingleton<CJ.Plug.AI.Services.IPlugAgentChatService,
+                              CJ.Plug.HostWebServer.Agent.AskAi.PlugAskAiChatService>();
+        services.AddSingleton<CJCore.Framework.Abstractions.IAppShellOverlay,
+                              CJ.Plug.HostWebServer.Agent.Approval.PlugApprovalOverlayRegistration>();
         // P2（2026-12-29）：CJCore Agent 配置中心通用壳适配；四表真源与 D3=B 审批闭环不变。
         CJCore.Agent.Config.UI.AgentConfigUiModuleExtensions.AddCJCoreAgentConfigUI(services, o =>
         {

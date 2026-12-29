@@ -123,7 +123,10 @@
             foreach (var l in GlobalLogCollector.GetLogMessages())
             {
                 var logModel = JsonSerializer.Deserialize<LogModel>(l);
-                if (logModel is not null) _items.Insert(0, logModel);
+                if (logModel is null) continue;
+                // 与实时 CommonLog 同口径：空 Receiver 视为全局日志，否则仅恢复本 PDZ
+                if (string.IsNullOrEmpty(Receiver) || string.IsNullOrEmpty(logModel.Receiver) || logModel.Receiver == Receiver)
+                    _items.Insert(0, logModel);
             }
             RebuildVisibleLogs();
 

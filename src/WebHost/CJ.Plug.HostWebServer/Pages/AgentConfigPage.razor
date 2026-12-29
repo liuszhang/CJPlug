@@ -4,8 +4,8 @@
 
 @* P2（2026-12-29）：页面正式接入 CJCore 通用配置壳。
    路由 /admin/agent-config 与权限键 plug-agent-config 不动；四表真源与 D3=B 审批闭环不动。
-   <PlugApprovalPrompt /> 经 AdditionalPageContent 页面级槽注入（只渲染一份、在全部抽屉之外，
-   MudOverlay ZIndex=9999 不受吸顶上下文或抽屉层级压住）；框架壳无审批硬编码。 *@
+   2026-12-29 D5=A：<PlugApprovalPrompt /> 已提升到 FrameworkLayout 全局 IAppShellOverlay 槽，
+   全站只渲染一份，页面级挂载已移除；框架壳无审批硬编码。 *@
 <PageTitle>Agent 配置中心 - CJPlug</PageTitle>
 
 <MudContainer MaxWidth="MaxWidth.Large" Class="pa-4">
@@ -15,8 +15,5 @@
                 单一真相 PlugAgentProfiles · 统一执行链 LLMAgentBase
             </MudText>
         </AdditionalToolbar>
-        <AdditionalPageContent>
-            <PlugApprovalPrompt />
-        </AdditionalPageContent>
     </AgentConfigCenterPage>
 </MudContainer>

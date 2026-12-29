@@ -106,6 +106,19 @@ internal partial class PlugExecutionEngine
         var plugId = executeReport.Ids.PlugDefinitionId;
         var correlationId = executeReport.Ids.JobCorrelationId;
         var pdzId = executeReport.Ids.PDZId;
+        var outcomeText = executeReport.Outcome is { Length: > 0 }
+            ? string.Join(", ", executeReport.Outcome)
+            : "(空)";
+        var resultText = string.IsNullOrWhiteSpace(executeReport.ResultString)
+            ? "(空)"
+            : executeReport.ResultString.Trim();
+        if (resultText.Length > 2000) resultText = resultText[..2000] + "...(已截断)";
+        var messageText = string.IsNullOrWhiteSpace(executeReport.ExecuteResultMessage)
+            ? "(空)"
+            : executeReport.ExecuteResultMessage.Trim();
+        var errorDetail = $"执行出错：{executeReport.ExecuteStatus}({executeReport.ExecuteSubStatus})，" +
+                          $"Outcome=[{outcomeText}]，CorrelationId={correlationId}，PlugDefinitionId={plugId}，" +
+                          $"ExecuteResultMessage={messageText}，ResultString={resultText}";
 
         CLog.Information($"接收到的执行结果：{executeReport.ExecuteStatus}({executeReport.ExecuteSubStatus})", pdzId);
 
@@ -131,6 +144,7 @@ internal partial class PlugExecutionEngine
             {
                 status.Blocked = false;
                 status.Faulted = true;
+                CLog.Error(errorDetail, pdzId, pdzId, plugId, correlationId);
                 StatusReporter.ReportPlugStatus(plugId, status, pdzId);
                 await _bookmarkManager.ResumeBookmarkAsync(correlationId, plugId, pdzId, executeReport.Outcome);
                 await _bookmarkManager.TryAwakenConvergencePlugs(pdzId, correlationId);
@@ -166,6 +180,7 @@ internal partial class PlugExecutionEngine
             {
                 status.Blocked = false;
                 status.Faulted = true;
+                CLog.Error(errorDetail, pdzId, pdzId, plugId, correlationId);
                 StatusReporter.ReportPlugStatus(plugId, status, pdzId);
                 await _bookmarkManager.ResumeBookmarkAsync(correlationId, plugId, pdzId, executeReport.Outcome);
                 await _bookmarkManager.TryAwakenConvergencePlugs(pdzId, correlationId);
@@ -220,12 +235,18 @@ internal partial class PlugExecutionEngine
         string? definitionId = null,
         string? plugName = null)
     {
-        CLog.Error($"StartExecutePlug: {message} (PlugDefinitionId={definitionId ?? "-"}, PlugName={plugName ?? "-"})");
+        var ids = request?.ExecuteResultData?.Ids;
+        var pdzId = ids?.PDZId;
+        var plugId = definitionId ?? ids?.PlugDefinitionId;
+        var correlationId = ids?.JobCorrelationId;
+        var errorText = $"StartExecutePlug: {message} (PlugDefinitionId={definitionId ?? "-"}, PlugName={plugName ?? "-"})";
+        CLog.Error(errorText, pdzId, pdzId, plugId, correlationId);
         var erd = new ExecuteResultData
         {
             ExecuteStatus = JobStatus.完成,
             ExecuteSubStatus = JobSubStatus.出错,
-            Ids = request?.ExecuteResultData?.Ids
+            Ids = ids,
+            ResultString = errorText
         };
         await ReportExecuteResult(erd);
         return erd;

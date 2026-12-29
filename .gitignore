@@ -398,3 +398,5 @@ FodyWeavers.xsd
 /Data/main-elsa.db-wal
 /Data/main-elsa.db-shm
 /Data/_backup
+/Data/main-elsa.db
+/Data/main.db

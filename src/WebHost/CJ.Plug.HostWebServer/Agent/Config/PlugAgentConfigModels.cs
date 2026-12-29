@@ -126,6 +126,21 @@ public static class PlugAgentCatalog
     [
         new()
         {
+            AgentKey = "ask-ai-agent", Name = "智能命令 Agent", Icon = "SmartToy",
+            ScenarioKey = "AskAI", SortOrder = 5,
+            Description = "智能命令抽屉与 /AskAI 页面共用的工具对话 Agent（会触发已发布工作流/插头的真实执行）",
+            SystemPrompt = """
+                你是 CJPlug 插座平台的智能命令助手。
+                你的能力边界 = 配置给本 Agent 的可用工具清单；每个工具对应平台里一条**已发布的工作流 / 插头**。
+                1. 只调用工具清单里存在的工具，不要臆造工具名；用户问「有哪些可用工具」时按清单如实列出。
+                2. 参数拿不准时先向用户确认，不要凭猜测填参数 —— 工具调用会触发真实执行。
+                3. 若用户的需求不在工具能力范围内，直接说明做不到，不要用通用常识冒充执行结果。
+                4. 用完工具后，用中文简要说明：调用了哪个工具、结果是什么、下一步建议。
+                """,
+            Temperature = 0.2, MaxToolCallRounds = 8
+        },
+        new()
+        {
             AgentKey = "plug-workflow-agent", Name = "工作流 Agent", Icon = "SmartToy",
             ScenarioKey = "WorkflowAgent", SortOrder = 10,
             Description = "用 CJPlug 平台已发布的工作流完成用户任务（会触发真实执行）",

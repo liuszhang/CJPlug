@@ -79,6 +79,10 @@
     <ProjectReference Include="..\..\..\..\CJCore\src\Modules\Agent\CJCore.Agent.Config.Abstractions\CJCore.Agent.Config.Abstractions.csproj" />
     <ProjectReference Include="..\..\..\..\CJCore\src\Modules\Agent\CJCore.Agent.Config.UI\CJCore.Agent.Config.UI.csproj" />
     <!-- P8.3.1：平台默认模型的来源（AskAI 页面同一份配置，不另建模型配置真理源）。 -->
+    <!-- 2026-12-29《CJPlug 智能命令接入 Agent 工具链方案》D1=A：
+         宿主侧适配 PlugAskAiChatService 实现 CJ.Plug.AI.Services.IPlugAgentChatService。
+         单向引用、无环（CJ.Plug.AI 不引用 HostWebServer）；AI 模块仍只依赖契约接口，不走 HTTP 自调用。 -->
+    <ProjectReference Include="..\..\modules\AIModule\CJ.Plug.AI\CJ.Plug.AI.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -14,5 +14,7 @@ namespace CJ.Plug.Models.LogModels
         public string? Type { get; set; }
         public string? Author { get; set; }
         public string? Date { get; set; }
+        /// <summary>SignalR CommonLog 的接收者（PDZId）；为空表示全局日志，用于刷新后按 PDZ 恢复历史。</summary>
+        public string? Receiver { get; set; }
     }
 }

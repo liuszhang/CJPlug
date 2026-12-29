@@ -81,7 +81,14 @@ public abstract class PlugScenarioAgentBase : LLMAgentBase<DbPlugAgentConfig>
     public IReadOnlyList<ToolDefinition> GetVisibleTools() => _toolRegistry.AllEnabledDefinitions;
 }
 
-/// <summary>五个业务场景 Agent（各自 AgentKey 对应 PlugAgentCatalog / PlugAgentProfiles）。</summary>
+/// <summary>智能命令 / AI 对话专属 Agent（2026-12-29《CJPlug 智能命令接入 Agent 工具链方案》D3=C）。</summary>
+public sealed class AskAiAgent(
+    IPlugAgentProfileStore store, IToolRegistry tools, IServiceScopeFactory scopes,
+    IAgentToolConfigProvider toolConfig, IConfirmationGateway confirmation,
+    IPendingApprovalStore pendingStore, ILogger<AskAiAgent> logger)
+    : PlugScenarioAgentBase("ask-ai-agent", store, tools, scopes, toolConfig, confirmation, pendingStore, logger);
+
+/// <summary>六个业务场景 Agent（各自 AgentKey 对应 PlugAgentCatalog / PlugAgentProfiles）。</summary>
 public sealed class LogDiagnosisAgent(
     IPlugAgentProfileStore store, IToolRegistry tools, IServiceScopeFactory scopes,
     IAgentToolConfigProvider toolConfig, IConfirmationGateway confirmation,
@@ -121,6 +128,7 @@ public sealed class PlugScenarioAgentRegistry
     {
         _factories = new(StringComparer.OrdinalIgnoreCase)
         {
+            ["ask-ai-agent"] = () => sp.GetRequiredService<AskAiAgent>(),
             ["plug-workflow-agent"] = () => sp.GetRequiredService<PlugWorkflowAgent>(),
             ["log-diagnosis"] = () => sp.GetRequiredService<LogDiagnosisAgent>(),
             ["workflow-builder"] = () => sp.GetRequiredService<WorkflowBuilderAgent>(),

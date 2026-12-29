@@ -10,6 +10,9 @@ namespace CJ.Plug.Models.LogModels
 {
     public class GlobalLogCollector
     {
+        /// <summary>历史日志容量上限（超限丢最旧，防止内存无界增长）。</summary>
+        private const int MaxMessages = 2000;
+        private static readonly object _writeGate = new object();
         private static readonly ConcurrentQueue<string> _logMessages = new ConcurrentQueue<string>();
         public static List<string>? Logs => GetLogMessages().ToList() ?? new();
 
@@ -35,7 +38,11 @@ namespace CJ.Plug.Models.LogModels
 
         public static void AddMessage(string message)
         {
-            _logMessages.Enqueue(message);
+            lock (_writeGate)
+            {
+                while (_logMessages.Count >= MaxMessages && _logMessages.TryDequeue(out _)) { }
+                _logMessages.Enqueue(message);
+            }
         }
         public static void ClearLogs()
         {

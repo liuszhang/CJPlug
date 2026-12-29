@@ -278,7 +278,12 @@ h1:focus {
 }
 .process-editor-shell .pe-panel-body .pe-grid-toolbar,
 .process-editor-shell .pe-panel-body .pe-compact-toolbar { flex: 0 0 auto; }
-/* 日志 Virtualize 表格自带纵向滚动，仅屏蔽横向滚动条 */
+/* 日志表格滚动链（2026-12-29 修复）：VerticalPercentWell 的 .pa-0 是 display:block 且无显式高度，
+   其子元素 .mud-table 高度 auto；MudTable Height="100%" 只写在 .mud-table-container 上，
+   百分比对着 auto 父级失效 -> 容器撑成全部行高、外层 overflow:hidden 直接裁剪。
+   补这两条后表格高度锁定在面板内，由 .mud-table-container 承担纵向滚动。 */
+.process-editor-shell .process-editor-logs .pe-panel-body > .pa-0 { overflow: hidden; }
+.process-editor-shell .process-editor-logs .mud-table { height: 100%; }
 .process-editor-shell .process-editor-logs .mud-table-container { overflow-x: hidden; }
 .process-editor-shell .process-editor-logs table { width: 100% !important; table-layout: fixed; }
 .process-editor-shell .process-editor-logs th,
