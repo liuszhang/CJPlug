@@ -76,53 +76,64 @@
                 <CascadingValue Value="SetDataGridShowNotify">
                 <CascadingValue Value="ProcessDefinitionId">
 
-                <MudStack Row StretchItems="StretchItems.Start">
-                    <RadzenSplitter Orientation="Orientation.Horizontal" Style="height: calc(100vh - var(--mud-appbar-height));">
-                        <RadzenSplitterPane Size="70%" Min="910px">
-                            <CascadingValue Value="DragDropManager" >
-                                <RadzenSplitter Orientation="Orientation.Horizontal" Style="height: calc(100vh - var(--mud-appbar-height));">
-                                    <RadzenSplitterPane Size="30%" Min="100px" Collapsed="ActivityPickerPanelCollapsed">
-                                        <MyActivityPicker></MyActivityPicker>
+                @* 2026-12-28《CJPlug流程编辑器布局优化方案》A（22:21 修订）：
+                   保留 RadzenSplitter 四层可拖拽调整能力，但把原 Min 910px/710px/300px 收到
+                   880px 内容宽（1080 窗口含 200px 主菜单）以内，避免强制横向溢出；
+                   高度由 .process-editor-shell 扣掉 AppBar 与 MudContainer my-4 的 32px 边距，
+                   消除整页滚动条；画布工具条仍由自适应分组接管，摆脱 min-width:672px 溢出。
+                   主菜单保持显示（入口不再带 hideMenu=true）。 *@
+                <div class="process-editor-shell">
+                    <RadzenSplitter Orientation="Orientation.Horizontal">
+                        <RadzenSplitterPane Size="72%" Min="560px">
+                            <CascadingValue Value="DragDropManager">
+                                <RadzenSplitter Orientation="Orientation.Horizontal">
+                                    <RadzenSplitterPane Size="26%" Min="170px" Collapsed="ActivityPickerPanelCollapsed">
+                                        <div class="process-editor-pane-fill">
+                                            <MyActivityPicker />
+                                        </div>
                                     </RadzenSplitterPane>
-                                    <RadzenSplitterPane Size="70%" Min="710px">
-                                        <RadzenSplitter Orientation="Orientation.Vertical" Resize="OnResize">
-                                            <RadzenSplitterPane Size="65%">
-
-                                                <MudPaper Class="diagram-designer-container">
-
-                                                    <MyDiagramDesignerWrapper @ref="diagramDesignerWrapper"
-                                                    Process="MainProcess" ProcessDefinitionId="@ProcessDefinitionId" />
-
-                                                </MudPaper>
-
+                                    <RadzenSplitterPane Size="74%" Min="380px">
+                                        <RadzenSplitter Orientation="Orientation.Vertical">
+                                            <RadzenSplitterPane Size="68%" Min="200px">
+                                                <div class="process-editor-canvas">
+                                                    <MudPaper Class="diagram-designer-container" Elevation="0" Square="true">
+                                                        <MyDiagramDesignerWrapper @ref="diagramDesignerWrapper"
+                                                                                  Process="MainProcess"
+                                                                                  ProcessDefinitionId="@ProcessDefinitionId"
+                                                                                  CanvasMaximized="@(ActivityPickerPanelCollapsed && PDZDataPanelCollapsed && InformationPanelCollapsed)"
+                                                                                  OnMaximizeCanvas="OnMaxFlowDesigner" />
+                                                    </MudPaper>
+                                                </div>
                                             </RadzenSplitterPane>
-                                            <RadzenSplitterPane Size="35%" Collapsed="PDZDataPanelCollapsed">
-                                                <PDZVariableDataGrid 
-                                                HeightPercent="SplitterPanelPercent" 
-                                                TabTitle="参数"  
-                                                OnOnlyVariableUpdated="OnOnlyVariableUpdated" >
-                                                </PDZVariableDataGrid>
-
+                                            <RadzenSplitterPane Size="32%" Min="120px" Collapsed="PDZDataPanelCollapsed">
+                                                <div class="process-editor-params">
+                                                    <PDZVariableDataGrid HeightPercent="32"
+                                                                         TabTitle="参数"
+                                                                         OnCollapseRequested="@(() => { PDZDataPanelCollapsed = true; })"
+                                                                         OnOnlyVariableUpdated="OnOnlyVariableUpdated" />
+                                                </div>
                                             </RadzenSplitterPane>
                                         </RadzenSplitter>
-
                                     </RadzenSplitterPane>
                                 </RadzenSplitter>
-
                             </CascadingValue>
                         </RadzenSplitterPane>
-                        <RadzenSplitterPane Size="30%" Min="300px" Collapsed="InformationPanelCollapsed">
-                            <RadzenSplitter Orientation="Orientation.Vertical" Resize="OnResize2">
-                                <RadzenSplitterPane Size="30%">
-                                    <ActivityProperties HeightPercent="SplitterPanelPercent2"></ActivityProperties>
+                        <RadzenSplitterPane Size="28%" Min="210px" Collapsed="InformationPanelCollapsed">
+                            <RadzenSplitter Orientation="Orientation.Vertical">
+                                <RadzenSplitterPane Size="30%" Min="140px">
+                                    <div class="process-editor-props">
+                                        <ActivityProperties HeightPercent="30" />
+                                    </div>
                                 </RadzenSplitterPane>
-                                <RadzenSplitterPane Size="70%">
-                                    <LogsWrapper HeightPercent="100-SplitterPanelPercent2"></LogsWrapper>
+                                <RadzenSplitterPane Size="70%" Min="160px">
+                                    <div class="process-editor-logs">
+                                        <LogsWrapper HeightPercent="70" Compact="true" />
+                                    </div>
                                 </RadzenSplitterPane>
                             </RadzenSplitter>
                         </RadzenSplitterPane>
                     </RadzenSplitter>
-                </MudStack>
+                </div>
 
                 </CascadingValue>
                 </CascadingValue>
@@ -132,8 +143,6 @@
 </CascadingValue>
 
 @code {
-    public double SplitterPanelPercent { get; set; } = 35;
-    public double SplitterPanelPercent2 { get; set; } = 30;
     private bool ActivityPickerPanelCollapsed { get; set; } = false;
     private bool PDZDataPanelCollapsed { get; set; } = false;
     private bool InformationPanelCollapsed { get; set; } = false;
@@ -450,18 +459,6 @@
 
     /// <summary>已打开过可视化窗口的执行标识集合（按 sessionKey，防弹窗循环；不按 PID 去重避免 PID 复用漏开）。</summary>
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> _openedVncKeys = new();
-
-    void OnResize(RadzenSplitterResizeEventArgs args)
-    {
-        //Log.Information($"Pane {args.PaneIndex} Resize (New size {args.NewSize})");
-        SplitterPanelPercent = 100-args.NewSize;
-    }
-
-    void OnResize2(RadzenSplitterResizeEventArgs args)
-    {
-        //Log.Information($"Pane {args.PaneIndex} Resize (New size {args.NewSize})");
-        SplitterPanelPercent2 = args.NewSize;
-    }
 
 }
 

@@ -17,11 +17,15 @@
 
 
 
-<MudTabs Style="height:100%" Elevation="2" ApplyEffectsToContainer="true" MinimumTabWidth="166px">
-    <MudTabPanel>
-        <TabContent>
-            <MudStack Row AlignItems="AlignItems.Center" Justify="Justify.Center">
-                <MudText>@TabName</MudText>
+@* 2026-12-28 流程编辑器布局优化：
+   - TabName 从 TabContent 移到 MudTabPanel.Text，去掉空 tab header + 重复标题行；
+   - Elevation 2 → 0、去 MinimumTabWidth=166px，与属性/参数面板视觉统一；
+   - Compact=true 时日志表格走窄栏列宽（见 ExecuteLogs）。 *@
+<MudTabs Class="pe-panel-tabs" Style="height:100%" Elevation="0" ApplyEffectsToContainer="true">
+    <MudTabPanel Text="@TabName">
+        <ChildContent>
+            <div class="pe-panel-body">
+                <MudStack Row AlignItems="AlignItems.Center" Spacing="0" Class="pe-compact-toolbar">
                 <MudBadge Content="100" Visible="false" Overlap="true" Origin="Origin.TopCenter">
                     <MudToggleIconButton Size="Size.Small"
                     Icon="@Icons.Material.Filled.Info"
@@ -55,12 +59,11 @@
                 @* <MudSpacer />
                 <MudTextField T="string" Variant="Variant.Outlined" Margin="Margin.Dense" Placeholder="搜索日志内容" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" IconSize="Size.Medium"></MudTextField>
  *@
-            </MudStack>
-        </TabContent>
-        <ChildContent>
-            <VerticalPercentWell SplitterPanelPercent="HeightPercent">
-                <ExecuteLogs _items="_items" ShowInfo="@(!hideInfo)" ShowWarning="@(!hideWarning)" ShowError="@(!hideError)"></ExecuteLogs>
-            </VerticalPercentWell>
+                </MudStack>
+                <VerticalPercentWell SplitterPanelPercent="HeightPercent" HeightStyle="flex:1 1 auto;min-height:0;max-height:100%;">
+                    <ExecuteLogs _items="_items" ShowInfo="@(!hideInfo)" ShowWarning="@(!hideWarning)" ShowError="@(!hideError)" Compact="@Compact"></ExecuteLogs>
+                </VerticalPercentWell>
+            </div>
         </ChildContent>
     </MudTabPanel>
 </MudTabs>
@@ -76,6 +79,10 @@
     public double HeightPercent { get; set; } = 70.00;
     [Parameter]
     public string? TabName { get; set; } = "日志";
+
+    /// <summary>窄栏紧凑模式（流程编辑器右栏）：日志表格固定列宽 + 内容单行省略。</summary>
+    [Parameter]
+    public bool Compact { get; set; }
 
     private bool hideInfo { get; set; } = false;
     private bool hideWarning { get; set; } = false;

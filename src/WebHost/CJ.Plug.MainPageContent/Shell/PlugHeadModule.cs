@@ -10,9 +10,13 @@ namespace CJ.Plug.MainPageContent.Shell;
 /// </para>
 /// <para>
 /// ⚠ 顺序敏感项（不得调换，回归重点见方案 §8.3）：
-/// ① BlazorMonaco 三个脚本必须在 head 内，且 loader.js 早于 editor.main.js；
-/// ② amis 的 sdk.js 必须在 body 末尾，紧随其后的 amisLoad 内联脚本依赖 amisRequire；
-/// ③ noVNC / xterm 的 interop 脚本必须在各自库脚本之后。
+/// ① xterm.js / xterm-addon-fit.js 必须在 head 内且早于 Monaco loader.js：
+///    两者是 UMD 包，若晚于 loader.js 加载就会被 define.amd 诱入 AMD 分支，
+///    触发 "Can only have one anonymous define call per script file"，且 xtermInterop
+///    依赖的全局 Terminal / FitAddon 不会挂上 window；
+/// ② BlazorMonaco 三个脚本必须在 head 内，且 loader.js 早于 editor.main.js；
+/// ③ amis 的 sdk.js 必须在 body 末尾，紧随其后的 amisLoad 内联脚本依赖 amisRequire；
+/// ④ noVNC / xterm 的 interop 脚本必须在各自库脚本之后。
 /// </para>
 /// </summary>
 public sealed class PlugHeadModule(IAppHeadService head) : ModuleBase
@@ -29,7 +33,8 @@ public sealed class PlugHeadModule(IAppHeadService head) : ModuleBase
     public override ValueTask InitializeAsync(CancellationToken cancellationToken = default)
     {
         // ── head：样式表 ──
-        head.AddStylesheet("app.css");
+        // 版本号破浏览器启发式缓存：app.css 无 Cache-Control，改样式后不加版本号会命中旧 CSS
+        head.AddStylesheet("app.css?v=20261229b");
         head.AddHeadHtml("""<link rel="icon" type="image/png" href="plug2.png" />""");
         head.AddStylesheet("https://fonts.googleapis.com/css?family=Roboto:300,400,500,700&display=swap");
         head.AddStylesheet("_content/CodeBeam.MudBlazor.Extensions/MudExtensions.min.css");
@@ -51,6 +56,10 @@ public sealed class PlugHeadModule(IAppHeadService head) : ModuleBase
         head.AddStylesheet("_content/CJ.Plug.AmisIntegration/sdk/iconfont.css");
 
         head.AddStylesheet("_content/CJ.Plug.GuacamoleUI/lib/xterm/xterm.css");
+
+        // ── head：xterm UMD 库（必须早于 Monaco loader.js，避免被 define.amd 劫持）──
+        head.AddHeadHtml("""<script src="_content/CJ.Plug.GuacamoleUI/lib/xterm/xterm.js"></script>""");
+        head.AddHeadHtml("""<script src="_content/CJ.Plug.GuacamoleUI/lib/xterm/xterm-addon-fit.js"></script>""");
 
         // ── head：Monaco 脚本（必须留在 head 内，且 loader 早于 editor.main）──
         head.AddHeadHtml("""<script src="_content/BlazorMonaco/jsInterop.js"></script>""");
@@ -77,11 +86,7 @@ public sealed class PlugHeadModule(IAppHeadService head) : ModuleBase
         // noVNC（VNC 客户端）
         head.AddScript("_content/CJ.Plug.GuacamoleUI/lib/novnc/novnc.min.js");
 
-        // xterm.js（SSH 终端）
-        head.AddScript("_content/CJ.Plug.GuacamoleUI/lib/xterm/xterm.js");
-        head.AddScript("_content/CJ.Plug.GuacamoleUI/lib/xterm/xterm-addon-fit.js");
-
-        // 远程桌面 JS 互操作（依赖上面的库）
+        // 远程桌面 JS 互操作（依赖上面的库；xterm 库脚本已在 head 内先于 Monaco loader 加载）
         head.AddScript("_content/CJ.Plug.GuacamoleUI/noVncInterop.js");
         head.AddScript("_content/CJ.Plug.GuacamoleUI/xtermInterop.js");
         head.AddScript("_content/CJ.Plug.GuacamoleUI/captureInterop.js");

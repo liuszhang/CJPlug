@@ -46,6 +46,41 @@
     <PackageReference Include="Serilog.AspNetCore" />
   </ItemGroup>
 
+  <!-- 与根 Directory.Packages.props 的 Z.Blazor.Diagrams 钉版保持一致（2026-12-28） -->
+  <PropertyGroup>
+    <_ZBlazorDiagramsAssets>$(NuGetPackageRoot)z.blazor.diagrams\3.0.4.1\staticwebassets\</_ZBlazorDiagramsAssets>
+  </PropertyGroup>
+
+  <!--
+    Z.Blazor.Diagrams 静态资产兜底（2026-12-28 首页报错修复）：
+    SDK 10.0.405 + 3.0.4.1 的 buildTransitive props 在本宿主的 build 依赖图里没有把
+    _content/Z.Blazor.Diagrams/* 写进 staticwebassets.build.endpoints.json（publish 清单里有，
+    build 清单里为 0）⇒ PlugHeadModule 引用的 script.min.js / style.min.css 被 Blazor catch-all
+    回退成 200 + text/html，浏览器报 "Unexpected token '<'"，Blazor 随后报
+    "Could not find 'ZBlazorDiagrams.observe' ('ZBlazorDiagrams' was undefined)"。
+    显式把包内静态资产复制到 wwwroot/_content/Z.Blazor.Diagrams/，由 UseStaticFiles() 直接服务。
+    走 Target 而非 <Content>：后者会让 DiscoverPrecompressedAssets 对包内同一物理文件报
+    "An item with the same key has already been added"（与 CJPlug/Directory.Build.targets 里
+    CopySharedRootAppSettings 避开 IncrementalClean 同理）。
+  -->
+  <Target Name="CopyZBlazorDiagramsAssets" AfterTargets="Build" Condition="'$(OutputPath)' != ''">
+    <ItemGroup>
+      <_ZBlazorAssetFiles Include="$(_ZBlazorDiagramsAssets)*.js;$(_ZBlazorDiagramsAssets)*.css" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_ZBlazorAssetFiles)"
+          DestinationFolder="$(OutputPath)wwwroot\_content\Z.Blazor.Diagrams"
+          SkipUnchangedFiles="true" />
+  </Target>
+
+  <Target Name="CopyZBlazorDiagramsAssetsOnPublish" AfterTargets="Publish" Condition="'$(PublishDir)' != ''">
+    <ItemGroup>
+      <_ZBlazorAssetFiles Include="$(_ZBlazorDiagramsAssets)*.js;$(_ZBlazorDiagramsAssets)*.css" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_ZBlazorAssetFiles)"
+          DestinationFolder="$(PublishDir)wwwroot\_content\Z.Blazor.Diagrams"
+          SkipUnchangedFiles="true" />
+  </Target>
+
   <ItemGroup>
     <!--
       配置归一（2026-10-30）：本进程是**唯一可执行宿主**，共享输出目录里的 appsettings.json

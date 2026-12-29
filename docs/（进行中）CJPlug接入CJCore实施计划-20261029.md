@@ -2763,9 +2763,9 @@ var pdz = await _dbContext.Set<PlugDataZone>().FindAsync(new object[] { PDZId },
 |---|---|---|
 | 1 | `appsettings.Development.json` 仍在共享目录（HostWebServer 的） | 只在 Development 环境生效，而 Development 起不来（见 D2）；不动 |
 | 2 | `ConnectionStrings:Sqlite = main333.db` 是历史遗留键 | CJPlug 主业务走 `PlugDb`/`DatabaseConfig`，但 CJCore 的 `DbConnectionProviderBase` 有 `GetConnectionString("Sqlite")` 兜底 ⇒ 保留（改动属另一议题） |
-| 3 | 配置里的 `ThreeRoleAdmin:AdminPassword` 与库内实际密码可能不一致 | 配置只影响**种子初始化**；既有库改配置不会改密码。当前库内 admin 实测密码为 `Admin@2026` |
-| 4 | 三员登录页底部提示"默认账号 admin / 123456"来自 CJCore 组件硬编码文案 | 接入方覆盖默认密码后提示就对不上，建议改为读配置或不显示 |
-| 5 | `ThreeRoleAdmin:AdminPassword` 现值 `123456` | **用户手改，按用户值保留**（2026-10-30 确认）。它只影响种子初始化，不改既有账号密码 |
+| 3 | ~~配置里的 `ThreeRoleAdmin:AdminPassword` 与库内实际密码可能不一致~~ | **已收口（2026-12-29 决策 A）**：`ThreeRoleAdminSeedDataProvider` 加启动自愈，配置显式有值即每次启动按配置校验并重置 admin 哈希，配置 = 唯一真相源；详见《（已评审）CJPlug管理员密码以配置为唯一真相源方案-20261229.md》 |
+| 4 | ~~三员登录页底部提示"默认账号 admin / 123456"~~ | **已收口（2026-12-28）**：改「请使用管理员分配的账号登录」，不回显口令 |
+| 5 | ~~`ThreeRoleAdmin:AdminPassword` 现值 `123456`~~ | **已收口（2026-12-29 决策 A）**：改为现场实测 `Admin@2026`（`DefaultPassword=Plug@2026`），并与 `CJ.Plug.ApiServer/appsettings.json` 对齐 |
 
 ---
 

@@ -25,11 +25,13 @@
 @inject ISnackbar Snackbar
 @inject IVariableUIService VariableUIService
 
-<MudTabs Style="height:100%" Elevation="0" Rounded="true" ApplyEffectsToContainer="true">
-    <MudTabPanel>
-        <TabContent>
-            <MudStack Row AlignItems="AlignItems.Center" Justify="Justify.Center">
-                <MudText>@TabTitle</MudText>
+@* 2026-12-28 流程编辑器布局优化：标题移到 MudTabPanel.Text 去空 header，
+   去 Rounded 与属性/日志面板统一，高度由父容器给定（HeightStyle）。 *@
+<MudTabs Class="pe-panel-tabs" Style="height:100%" Elevation="0" ApplyEffectsToContainer="true">
+    <MudTabPanel Text="@TabTitle">
+        <ChildContent>
+            <div class="pe-panel-body">
+                <MudStack Row AlignItems="AlignItems.Center" Spacing="2" Class="pe-grid-toolbar">
                 <MudButtonGroup Size="Size.Small" Color="Color.Primary" Variant="Variant.Filled">
                     <MudButton OnClick="NewVariable" Disabled=Processing Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Newspaper">快速新建</MudButton>
                     <MudMenu Disabled=Processing Dense Size="Size.Small" Icon="@Icons.Material.Filled.ArrowDropDown" Style="align-self: auto;">
@@ -43,10 +45,15 @@
                 <MudButton OnClick="Refresh" Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Refresh">刷新</MudButton>
                 <MudButton OnClick="DeleteVariables" Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.DeleteForever">移除</MudButton>
                 <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.RestartAlt">重置默认值</MudButton>
-            </MudStack>
-        </TabContent>
-        <ChildContent>
-            <VerticalPercentWell SplitterPanelPercent="HeightPercent">
+                @if (OnCollapseRequested.HasDelegate)
+                {
+                    <MudTooltip Text="收起参数区">
+                        <MudIconButton Size="Size.Small" Icon="@Icons.Material.Filled.ExpandMore"
+                                       OnClick="@(() => OnCollapseRequested.InvokeAsync())" />
+                    </MudTooltip>
+                }
+                </MudStack>
+                <VerticalPercentWell SplitterPanelPercent="HeightPercent" HeightStyle="flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;">
                 @* @PlugDataZone?.PDZId - @Plug?.DefinitionId *@
                 <MudDataGrid T="BaseVariable" Items="@PlugVariableDatasOfPlug" ReadOnly="false" EditMode="@(MudBlazor.DataGridEditMode.Cell)" MultiSelection
                 SortMode="SortMode.None" SelectedItemsChanged="@SelectedItemsChanged" FixedHeader
@@ -114,7 +121,8 @@
                     </ChildRowContent>
                 </MudDataGrid>
 
-            </VerticalPercentWell>
+                </VerticalPercentWell>
+            </div>
         </ChildContent>
     </MudTabPanel>
 </MudTabs>
@@ -151,6 +159,9 @@
     public EventCallback<JsonObject> OnVariableUpdated { get; set; }
     [Parameter]
     public EventCallback<BaseVariable> OnOnlyVariableUpdated { get; set; }
+    /// <summary>提供时工具栏末尾显示「收起参数区」按钮（流程编辑器布局优化）。</summary>
+    [Parameter]
+    public EventCallback OnCollapseRequested { get; set; }
 
     private bool Processing = false;
 

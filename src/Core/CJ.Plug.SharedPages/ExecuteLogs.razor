@@ -15,16 +15,27 @@
 @inject HubConnectionManagerService HubConnectionManagerService
 
 
+@* Compact=true 供流程编辑器窄右栏使用（2026-12-28）：固定列宽 + 内容单行省略（悬停看全文），
+   消除 4 列挤在 300px 内折成「楼梯」；默认 false 时保持历史列宽与换行，其他页面零影响。 *@
 <MudTable Items="_itemsToShow" Height="100%" Dense Virtualize="true" FixedHeader="true">
     <ColGroup>
-        <col style="width: 70px;" />
-        <col style="width: 116px;" />
-        <col style="width: 80px;" />
-        <col />
-        @* <col style="width: 50px;" /> *@
+        @if (Compact)
+        {
+            <col style="width: 34px;" />
+            <col style="width: 86px;" />
+            <col style="width: 54px;" />
+            <col />
+        }
+        else
+        {
+            <col style="width: 70px;" />
+            <col style="width: 116px;" />
+            <col style="width: 80px;" />
+            <col />
+        }
     </ColGroup>
     <HeaderContent>
-        <MudTh>类型</MudTh>
+        <MudTh>@(Compact ? "" : "类型")</MudTh>
         <MudTh><MudTableSortLabel InitialDirection="SortDirection.Descending" SortBy="new Func<LogModel, object>(x=>x.Date)">时间</MudTableSortLabel></MudTh>
         <MudTh>来源</MudTh>
         <MudTh>内容</MudTh>
@@ -36,7 +47,8 @@
         </MudTd>
         <MudTd>@context.Date</MudTd>
         <MudTd>@context.Author</MudTd>
-        <MudTd Style="white-space: normal; word-wrap: break-word; max-width:180px;">
+        <MudTd title="@(Compact ? context.Description : null)"
+               Style="@(Compact ? "white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" : "white-space: normal; word-wrap: break-word; max-width:180px;")">
             @context.Description
         </MudTd>
         @* <MudTd Style="text-align:center">
@@ -62,6 +74,10 @@
     public bool ShowWarning { get; set; } = true;
     [Parameter]
     public bool ShowError { get; set; } = true;
+
+    /// <summary>窄栏紧凑模式：固定列宽 + 内容单行省略（流程编辑器右栏）。</summary>
+    [Parameter]
+    public bool Compact { get; set; }
 
     private bool IsRegister1 = false;
     private bool IsRegister2 = false;

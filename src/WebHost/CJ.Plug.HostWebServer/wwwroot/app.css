@@ -174,3 +174,119 @@ h1:focus {
     /*width: 100px;*/
     
 }
+
+/*****************************************************
+* 流程编辑器布局（2026-12-28 优化方案 A）
+* 作用域限定 .process-editor-shell，其他页面零影响
+******************************************************/
+.process-editor-shell {
+    width: 100%;
+    /* 顶栏 64px + MudContainer my-4 上下各 16px = 96px */
+    height: calc(100vh - var(--mud-appbar-height) - 32px);
+    min-height: 480px;
+    border: 1px solid #e0e0e0;
+    border-radius: 4px;
+    overflow: hidden;
+    background: #fff;
+}
+.process-editor-shell > * { min-width: 0; }
+/* 拖拽分隔条：保持 RadzenSplitter 原生 col-resize / row-resize 行为，仅提高可见度 */
+.process-editor-shell .rz-splitter-bar { opacity: .65; background-color: #eef1f4; }
+.process-editor-shell .rz-splitter-bar-resizable:hover { opacity: 1; background-color: #d7e3f4; }
+
+/* 各 pane 由 RadzenSplitter 决定尺寸；外框只负责裁剪，
+   滚动职责下放到各面板内容区 .pe-scroll-well（2026-12-29 滚动条归属修复） */
+.process-editor-pane-fill,
+.process-editor-canvas,
+.process-editor-params,
+.process-editor-props,
+.process-editor-logs {
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+}
+/* 滚动职责在各组件 VerticalWell / VerticalPercentWell 的 HeightStyle 中声明：
+   flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden */
+.process-editor-shell .diagram-designer-container {
+    height: 100%;
+    border-radius: 0;
+    box-shadow: none;
+    overflow: hidden;
+}
+.process-editor-props { border-bottom: 1px solid #e0e0e0; }
+
+/* 统一四块面板的 tab 头、工具栏与间距；建立 min-height:0 flex 链防止内容越出 pane */
+.process-editor-shell .pe-palette,
+.process-editor-shell .pe-panel-tabs {
+    height: 100%;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+/* MudBlazor 9.11 的 .mud-tab-panel 用 display:contents，故工具条与内容区
+   直接成为 .mud-tabs-panels 的 flex 子项；这里必须 display:flex 才能生效高度约束 */
+.process-editor-shell .pe-panel-tabs .mud-tabs-panels {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+.process-editor-shell .pe-panel-tabs .mud-tabs-toolbar {
+    flex: 0 0 auto;
+}
+.process-editor-shell .pe-panel-tabs .mud-tabs-toolbar {
+    min-height: 36px;
+    border-bottom: 1px solid #eee;
+}
+.process-editor-shell .pe-panel-tabs .mud-tab {
+    min-height: 36px;
+    text-transform: none;
+    font-weight: 500;
+}
+.process-editor-shell .pe-palette-toolbar {
+    padding: 8px 8px 4px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.process-editor-shell .pe-palette-toolbar-row { display: flex; align-items: center; gap: 4px; }
+.process-editor-shell .pe-grid-toolbar { flex-wrap: wrap; row-gap: 2px; padding: 4px 8px; }
+.process-editor-shell .pe-compact-toolbar { flex-wrap: nowrap; padding: 2px 6px; }
+.process-editor-shell .pe-compact-toolbar .mud-button-root { min-width: 0; padding: 4px; }
+.process-editor-shell .pe-prop-row { flex-wrap: wrap; }
+.process-editor-shell .pe-prop-row .mud-input-control { min-width: 110px; flex: 1 1 110px; }
+.process-editor-shell .pe-designer-toolbar-wrap { border-bottom: 1px solid #e0e0e0; }
+.process-editor-shell .pe-toolbar { flex-wrap: wrap; row-gap: 2px; min-height: 44px; }
+.process-editor-shell .pe-toolbar-divider { align-self: stretch; margin: 4px 6px; }
+.process-editor-shell .pe-flow-icon {
+    width: 24px; height: 24px; object-fit: cover; border-radius: 3px;
+    margin-right: 4px; flex: 0 0 auto;
+}
+.process-editor-shell .pe-flow-name {
+    max-width: 110px; overflow: hidden; text-overflow: ellipsis;
+    white-space: nowrap; font-weight: 500; margin-right: 4px;
+}
+.process-editor-shell .pe-hidden-upload { display: none !important; }
+.process-editor-shell .pe-panel-body {
+    flex: 1 1 auto;
+    display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden;
+}
+.process-editor-shell .pe-panel-body .pe-grid-toolbar,
+.process-editor-shell .pe-panel-body .pe-compact-toolbar { flex: 0 0 auto; }
+/* 日志 Virtualize 表格自带纵向滚动，仅屏蔽横向滚动条 */
+.process-editor-shell .process-editor-logs .mud-table-container { overflow-x: hidden; }
+.process-editor-shell .process-editor-logs table { width: 100% !important; table-layout: fixed; }
+.process-editor-shell .process-editor-logs th,
+.process-editor-shell .process-editor-logs td {
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 4px 6px !important;
+}
+.process-editor-shell .process-editor-logs th:nth-child(1),
+.process-editor-shell .process-editor-logs td:nth-child(1) { width: 34px !important; }
+.process-editor-shell .process-editor-logs th:nth-child(2),
+.process-editor-shell .process-editor-logs td:nth-child(2) { width: 86px !important; }
+.process-editor-shell .process-editor-logs th:nth-child(3),
+.process-editor-shell .process-editor-logs td:nth-child(3) { width: 54px !important; }

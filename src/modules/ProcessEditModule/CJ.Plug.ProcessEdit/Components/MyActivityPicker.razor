@@ -21,34 +21,39 @@
 @inject MainApiClient MainApiClient
 @inject NavigationManager NavigationManager
 
-<MudPaper Class="pa-0" Style="min-width:220px">
-    <MudStack>
-        <MudTabs MinimumTabWidth="88" Elevation="0" Rounded="true" ApplyEffectsToContainer="true" PanelClass="pa-0">
+@* 2026-12-28 流程编辑器布局优化：去 min-width:220px 与 Rounded，由父级固定 240px 栏宽；
+   搜索框单独占一行，刷新/视图切换另起一行，消除窄栏挤压。 *@
+<MudPaper Class="pa-0 pe-palette" Elevation="0" Square="true">
+    <MudStack Style="height:100%;">
+        <MudTabs Class="pe-panel-tabs" Style="height:100%;" MinimumTabWidth="88" Elevation="0" ApplyEffectsToContainer="true" PanelClass="pa-0">
             <MudTabPanel Text="组件库">
-                <MudStack Row AlignItems="AlignItems.Center" Justify="Justify.Center">
+                <div class="pe-palette-toolbar">
                     <MudTextField @bind-Value="@_searchText"
                     Margin="Margin.Dense"
                     Placeholder="搜索组件"
                     Variant="Variant.Outlined"
+                    FullWidth="true"
                     AdornmentIcon="@Icons.Material.Outlined.Search"
                     Adornment="Adornment.End"
                     Clearable="true"
                     DebounceInterval="1000"
                     Immediate="true" />
-                    <MudIconButton OnClick="Refresh" Icon="@Icons.Material.Filled.Refresh" Variant="Variant.Filled" Size="Size.Small" Color="Color.Primary">刷新</MudIconButton>
-                    <MudToggleGroup @bind-Value="@ShowModel" T="string" Outlined Delimiters Size="Size.Small" Color="Color.Primary">
-                        <MudToggleItem Value="@("list")">
-                            <MudIcon Icon="@Icons.Material.Filled.FormatAlignLeft" />
-                        </MudToggleItem>
-                        <MudToggleItem Value="@("apps")">
-                            <MudIcon Icon="@Icons.Material.Filled.Apps" />
-                        </MudToggleItem>
-                    </MudToggleGroup>
+                    <div class="pe-palette-toolbar-row">
+                        <MudIconButton OnClick="Refresh" Icon="@Icons.Material.Filled.Refresh" Variant="Variant.Filled" Size="Size.Small" Color="Color.Primary">刷新</MudIconButton>
+                        <MudSpacer />
+                        <MudToggleGroup @bind-Value="@ShowModel" T="string" Outlined Delimiters Size="Size.Small" Color="Color.Primary">
+                            <MudToggleItem Value="@("list")">
+                                <MudIcon Icon="@Icons.Material.Filled.FormatAlignLeft" />
+                            </MudToggleItem>
+                            <MudToggleItem Value="@("apps")">
+                                <MudIcon Icon="@Icons.Material.Filled.Apps" />
+                            </MudToggleItem>
+                        </MudToggleGroup>
+                    </div>
+                </div>
 
-                </MudStack>
-
-                <VerticalWell ExtraPadding="100">
-                    <MudExpansionPanels Style="min-width:220px" MultiExpansion>
+                <VerticalWell HeightStyle="flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;">
+                    <MudExpansionPanels Style="min-width:0;width:100%;" MultiExpansion>
                         @foreach (var grouping in GroupedActivityDescriptors.OrderBy(x => x.Key))
                         {
                             var activityDescriptors = grouping.OrderBy(x => x.DisplayName ?? x.Name).ToList();
@@ -67,30 +72,33 @@
                 </VerticalWell>
             </MudTabPanel>
             <MudTabPanel Text="共享流程">
-                <MudStack Row AlignItems="AlignItems.Center" Justify="Justify.Center">
+                <div class="pe-palette-toolbar">
                     <MudTextField @bind-Value="@_searchText"
                     Margin="Margin.Dense"
                     Placeholder="搜索组件"
                     Variant="Variant.Outlined"
+                    FullWidth="true"
                     AdornmentIcon="@Icons.Material.Outlined.Search"
                     Adornment="Adornment.End"
                     Clearable="true"
                     DebounceInterval="1000"
                     Immediate="true" />
-                    <MudIconButton OnClick="Refresh" Icon="@Icons.Material.Filled.Refresh" Variant="Variant.Filled" Size="Size.Small" Color="Color.Primary">刷新</MudIconButton>
-                    <MudToggleGroup @bind-Value="@ShowModel" T="string" Outlined Delimiters Size="Size.Small" Color="Color.Primary">
-                        <MudToggleItem Value="@("list")">
-                            <MudIcon Icon="@Icons.Material.Filled.FormatAlignLeft" />
-                        </MudToggleItem>
-                        <MudToggleItem Value="@("apps")">
-                            <MudIcon Icon="@Icons.Material.Filled.Apps" />
-                        </MudToggleItem>
-                    </MudToggleGroup>
+                    <div class="pe-palette-toolbar-row">
+                        <MudIconButton OnClick="Refresh" Icon="@Icons.Material.Filled.Refresh" Variant="Variant.Filled" Size="Size.Small" Color="Color.Primary">刷新</MudIconButton>
+                        <MudSpacer />
+                        <MudToggleGroup @bind-Value="@ShowModel" T="string" Outlined Delimiters Size="Size.Small" Color="Color.Primary">
+                            <MudToggleItem Value="@("list")">
+                                <MudIcon Icon="@Icons.Material.Filled.FormatAlignLeft" />
+                            </MudToggleItem>
+                            <MudToggleItem Value="@("apps")">
+                                <MudIcon Icon="@Icons.Material.Filled.Apps" />
+                            </MudToggleItem>
+                        </MudToggleGroup>
+                    </div>
+                </div>
 
-                </MudStack>
-
-                <VerticalWell ExtraPadding="160">
-                    <MudExpansionPanels Style="min-width:220px" MultiExpansion>
+                <VerticalWell ExtraPadding="160" HeightStyle="max-height:calc(100% - 96px);overflow-y:auto;">
+                    <MudExpansionPanels Style="min-width:0;width:100%;" MultiExpansion>
                         <MudExpansionPanel Text="我的流程" Expanded="true">
                             <MudStack Wrap="@Wrap.Wrap" Spacing="2" Row AlignItems="AlignItems.Start">
                                 @foreach (var p in SharedActivityDescriptors)

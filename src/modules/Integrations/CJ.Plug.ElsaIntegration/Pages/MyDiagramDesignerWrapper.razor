@@ -83,78 +83,73 @@
 }
 else
 {
-    <MudPaper Class="ma-2" Elevation="0" Outlined="true">
-        <MudToolBar Dense="true" Style="min-width:672px;">
+    @* 2026-12-28 流程编辑器布局优化：
+       - 删除 min-width:672px 硬下限与 MudIconButton 内嵌文字（曾把工具条撑到 62px 高）；
+       - 按「流程视图 / 保存发布 / 更多 / 执行」分组，低频操作收进「更多」菜单；
+       - 所有图标按钮以 MudTooltip 承载说明，窄屏 flex-wrap 自动换行而不溢出。 *@
+    <MudPaper Class="pe-designer-toolbar-wrap" Elevation="0" Square="true">
+        <MudToolBar Dense="true" Class="pe-toolbar">
             @if (!string.IsNullOrEmpty(Process?.Icon))
             {
                 if (Process.Icon.Contains("/"))
                 {
-                    <img src="@GlobalData.MainWebFileServerUrl/webFiles/@Process.Icon" style="width:28px;height:28px;object-fit:cover;border-radius:4px;margin-right:6px;" />
+                    <img src="@GlobalData.MainWebFileServerUrl/webFiles/@Process.Icon" class="pe-flow-icon" />
                 }
                 else
                 {
-                    <MudIcon Icon="@Process.Icon" Size="Size.Small" Style="margin-right:6px;" />
+                    <MudIcon Icon="@Process.Icon" Size="Size.Small" Class="pe-flow-icon" />
                 }
             }
-            <MudText Typo="Typo.body2" Style="margin-right:20px;font-weight:500;">@Process?.Name</MudText>
-            <MudIconButton Size="MudBlazor.Size.Small" Icon="@Icons.Material.Outlined.FitScreen" OnClick="ZoomToFitAsync"></MudIconButton>
-            <MudIconButton Size="MudBlazor.Size.Small" Icon="@Icons.Material.Filled.FilterCenterFocus" OnClick="CenterContentAsync"></MudIconButton>
-            <MudIconButton Size="MudBlazor.Size.Small" Style="margin-right:20px;" Icon="@Icons.Material.Outlined.AutoAwesomeMosaic" OnClick="AutoLayoutAsync"></MudIconButton>
-            <MudDivider Vertical></MudDivider>
-            <MudToggleGroup Style="margin-left:15px" Size="MudBlazor.Size.Small" T="string" SelectedClass="@("custom-striped")"  @bind-Value ="_value" CheckMark>
+            <MudTooltip Text="@Process?.Name">
+                <MudText Typo="Typo.body2" Class="pe-flow-name">@Process?.Name</MudText>
+            </MudTooltip>
+            <MudTooltip Text="适应画布">
+                <MudIconButton Size="MudBlazor.Size.Small" Icon="@Icons.Material.Outlined.FitScreen" OnClick="ZoomToFitAsync" />
+            </MudTooltip>
+            <MudTooltip Text="居中内容">
+                <MudIconButton Size="MudBlazor.Size.Small" Icon="@Icons.Material.Filled.FilterCenterFocus" OnClick="CenterContentAsync" />
+            </MudTooltip>
+            <MudTooltip Text="自动布局">
+                <MudIconButton Size="MudBlazor.Size.Small" Icon="@Icons.Material.Outlined.AutoAwesomeMosaic" OnClick="AutoLayoutAsync" />
+            </MudTooltip>
+            <MudDivider Vertical Class="pe-toolbar-divider" />
+            <MudToggleGroup Size="MudBlazor.Size.Small" T="string" SelectedClass="@("custom-striped")" @bind-Value="_value" CheckMark>
                 <MudToggleItem Value="@("逻辑流")" />
                 <MudToggleItem Value="@("数据流")" />
             </MudToggleGroup>
             <MudSpacer />
-            @* <MudSwitch Color="Color.Primary" Label="自动保存" LabelPosition="LabelPosition.Start" /> *@
-            <MudTooltip Text="打开工作目录">
-                <MudIconButton OnClick="OpenFileExplorer" Size="MudBlazor.Size.Small" Icon="@Icons.Material.Filled.Folder" Color="Color.Primary" Style="margin-right:10px"></MudIconButton>
-            </MudTooltip>
-            <MudTooltip Text="自动保存">
-                <MudCheckBox ReadOnly Size="MudBlazor.Size.Small" T="bool" Color="Color.Primary" Dense Value="true" Style="margin-right:10px">自动</MudCheckBox>
-            </MudTooltip>
             <MudTooltip Text="保存" Delay="1000">
                 <MudBadge Color="@(DataDirty? Color.Error:Color.Success)" Dot="true" Overlap="true" Origin="Origin.BottomRight" Bordered="true" Class="elsa-toolbar-icon">
                     <MudIconButton OnClick="SaveAsync" Size="MudBlazor.Size.Small" Icon="@Icons.Material.Outlined.Save" />
                 </MudBadge>
             </MudTooltip>
-
-            <MudTooltip Text="导出当前流程为JSON文件." Inline="false" Delay="1000">
-                <MudIconButton OnClick="ExportWorkflow" Icon="@Icons.Material.Filled.FileDownload" Size="Size.Small">导出</MudIconButton>
-            </MudTooltip>
-            <MudTooltip Text="导入JSON流程文件." Inline="false" Delay="1000">
-                <MudFileUpload T="IBrowserFile" FilesChanged="ImportWorkflow" Style="margin-bottom:-4px;">
-                    <CustomContent>
-                        <MudIconButton OnClick="@context.OpenFilePickerAsync" Icon="@Icons.Material.Filled.FileUpload" Size="Size.Small">导入</MudIconButton>
-                    </CustomContent>
-                </MudFileUpload>
-            </MudTooltip>
-
-            <MudTooltip Text="发布当前流程." Delay="1000">
+            <MudTooltip Text="发布当前流程" Delay="1000">
                 <MudButtonGroup Size="MudBlazor.Size.Small" Color="Color.Default" Variant="Variant.Text">
                     <MudIconButton OnClick="PublishWorkflow" Size="MudBlazor.Size.Small" Icon="@Icons.Material.Filled.CloudUpload" Color="Color.Primary" />
-                    
-                    <MudMenu Size="MudBlazor.Size.Small" Icon="@Icons.Material.Filled.ArrowDropDown">
-                        @if (Process?.ShowInPlugLibrary == true)
-                        {
-                            <MudTooltip Text="取消发布当前流程." Inline="false" Delay="1000">
-                                <MudMenuItem OnClick="UnPublishWorkflow" Icon="@Icons.Material.Filled.CloudDownload">取消发布</MudMenuItem>
-                            </MudTooltip>
-                            <MudDivider DividerType="DividerType.FullWidth"></MudDivider>
-                        }
-                    </MudMenu>
+                    @if (Process?.ShowInPlugLibrary == true)
+                    {
+                        <MudMenu Size="MudBlazor.Size.Small" Icon="@Icons.Material.Filled.ArrowDropDown">
+                            <MudMenuItem OnClick="UnPublishWorkflow" Icon="@Icons.Material.Filled.CloudDownload">取消发布</MudMenuItem>
+                        </MudMenu>
+                    }
                 </MudButtonGroup>
             </MudTooltip>
-            
-            @* <MudIconButton OnClick="ExecuteOption" Size="MudBlazor.Size.Small" Color="Color.Primary" Icon="@Icons.Material.Filled.Settings">执行选项</MudIconButton>
-            <MudIconButton OnClick="ExecuteFlow" Disabled="ExeButtonDisabled" Size="MudBlazor.Size.Small" Icon="@Icons.Material.Filled.PlayArrow" Color="Color.Success" Variant="Variant.Text" Class="ml-4" />
-             *@
-            <MudTooltip Text="清除活动状态">
-                <MudIconButton OnClick="ClearActivityStatus" Size="MudBlazor.Size.Small" Icon="@Icons.Material.Filled.CleaningServices" Color="Color.Default" Variant="Variant.Text" Class="ml-4" />
-            </MudTooltip>
-
-
-
+            @if (OnMaximizeCanvas.HasDelegate)
+            {
+                <MudTooltip Text="@(CanvasMaximized ? "还原面板" : "最大化画布")">
+                    <MudIconButton Size="MudBlazor.Size.Small" Icon="@Icons.Material.Filled.Fullscreen"
+                                   OnClick="@(() => OnMaximizeCanvas.InvokeAsync(!CanvasMaximized))" />
+                </MudTooltip>
+            }
+            <MudMenu Size="MudBlazor.Size.Small" Dense Icon="@Icons.Material.Filled.MoreVert" AriaLabel="更多操作">
+                <MudMenuItem OnClick="OpenFileExplorer" Icon="@Icons.Material.Filled.Folder">打开工作目录</MudMenuItem>
+                <MudMenuItem OnClick="ExportWorkflow" Icon="@Icons.Material.Filled.FileDownload">导出当前流程为 JSON</MudMenuItem>
+                <MudMenuItem OnClick="@(() => _fileUpload?.OpenFilePickerAsync())" Icon="@Icons.Material.Filled.FileUpload">导入 JSON 流程</MudMenuItem>
+                <MudMenuItem OnClick="ClearActivityStatus" Icon="@Icons.Material.Filled.CleaningServices">清除活动状态</MudMenuItem>
+                <MudDivider DividerType="DividerType.FullWidth" />
+                <MudMenuItem Icon="@Icons.Material.Filled.Check" Disabled="true">自动保存：已开启</MudMenuItem>
+            </MudMenu>
+            <MudFileUpload T="IBrowserFile" @ref="_fileUpload" FilesChanged="ImportWorkflow" Class="pe-hidden-upload" />
             <MudButtonGroup Size="MudBlazor.Size.Small" Color="Color.Primary" Variant="Variant.Outlined">
                 <MudToggleIconButton Toggled="ExeButtonDisabled"
                 ToggledChanged="ExecuteOrStopFlow"
@@ -163,7 +158,6 @@ else
                 ToggledIcon="@Icons.Material.Filled.Stop"
                 ToggledColor="@Color.Error"
                 Size="MudBlazor.Size.Small" />
-                @* <MudIconButton OnClick="ExecuteFlow" Disabled="ExeButtonDisabled" Size="MudBlazor.Size.Small" Icon="@Icons.Material.Filled.PlayArrow" Color="Color.Success" Variant="Variant.Text" Class="ml-4" /> *@
                 <MudMenu Size="MudBlazor.Size.Small" Dense Icon="@Icons.Material.Filled.ArrowDropDown" Style="align-self: auto;">
                     <MudMenuItem Icon="@Icons.Material.Filled.Check" IconColor="Color.Success">创建作业</MudMenuItem>
                     <MudMenuItem IconColor="Color.Success">跳转作业</MudMenuItem>
@@ -197,6 +191,7 @@ else
 
 @code
 {
+    private MudFileUpload<IBrowserFile>? _fileUpload;
     private string _value { get; set; } = "逻辑流";
     bool ExeButtonDisabled = false;
 
@@ -211,6 +206,12 @@ else
 
     [Parameter]
     public Plug? Process { get; set; } = default!;
+
+    /// <summary>面板最大化状态与回调（流程编辑器布局优化）。</summary>
+    [Parameter]
+    public bool CanvasMaximized { get; set; }
+    [Parameter]
+    public EventCallback<bool> OnMaximizeCanvas { get; set; }
     public PlugData? PlugData { get; set; }
 
     public JsonObject? Flowchart { get; set; }

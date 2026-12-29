@@ -18,9 +18,10 @@
 @inject ISnackbar Snackbar
 
 
-<MudTabs Elevation="0" Rounded="true" ApplyEffectsToContainer="true" PanelClass="pa-0">
+@* 2026-12-28 流程编辑器布局优化：去 Rounded、补全 height:100%，与参数/日志面板统一 *@
+<MudTabs Class="pe-panel-tabs" Style="height:100%" Elevation="0" ApplyEffectsToContainer="true" PanelClass="pa-0">
     <MudTabPanel Text="属性">
-        <VerticalPercentWell SplitterPanelPercent="HeightPercent">
+        <VerticalPercentWell SplitterPanelPercent="HeightPercent" HeightStyle="flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;">
 
 
 
@@ -30,9 +31,9 @@
             }
             else
             {
-                <MudStack Style="height:100%;">
+                <MudStack Style="min-height:100%;">
                     @* <MudText>已选对象：@SelectedPlug.Name</MudText> *@
-                    <MudStack Row AlignItems="AlignItems.Center">
+                    <MudStack Row AlignItems="AlignItems.Center" Spacing="1" Class="pe-prop-row">
                         <MudTextField @bind-Value="SelectedPlugData.Id" ReadOnly Margin="Margin.Dense" Label="编号" Variant="Variant.Filled"></MudTextField>
                         <MudTextField @bind-Value="SelectedPlugData.PlugDefinitionId" ReadOnly Margin="Margin.Dense" Label="定义编号" Variant="Variant.Filled"></MudTextField>
                         @if (SelectedPlugDefinitionId!=PlugDataZone?.PlugDefinitionId)

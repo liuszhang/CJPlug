@@ -1,4 +1,7 @@
-﻿<div class="pa-0" style="@($"overflow-y: scroll; max-height: calc((80vh - var(--mud-appbar-height))*({SplitterPanelPercent}/100));")">
+﻿@* HeightStyle 非空时由宿主容器直接定高（流程编辑器布局优化 2026-12-28），
+   不再用 80vh 硬编码推算，避免与父级 splitter pane 高度脱节、出现嵌套滚动条。
+   未传时维持历史行为，其他页面零影响。 *@
+<div class="pa-0" style="@(HeightStyle ?? $"overflow-y: scroll; max-height: calc((80vh - var(--mud-appbar-height))*({SplitterPanelPercent}/100));")">
     @ChildContent
 </div>
 
@@ -8,4 +11,6 @@
     [Parameter] public RenderFragment? ChildContent { get; set; }
 
     [Parameter] public double SplitterPanelPercent { get; set; }
+
+    [Parameter] public string? HeightStyle { get; set; }
 }

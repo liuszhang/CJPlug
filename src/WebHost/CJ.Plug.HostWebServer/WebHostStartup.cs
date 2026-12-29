@@ -311,12 +311,14 @@ public static class WebHostStartup
         //      因此原 P2–P4 的临时认证（PlugTempAuthHandler + PlugTempAdminAuthStateProvider）
         //      必须**同一次提交里**移除：只接后端不切组件层，会得到「端点层要三员 Cookie、
         //      组件层恒 Admin」的错乱态（PlugTempAdminAuthStateProvider 类注释记载过同类症状）。
-        //   ② 种子 ThreeRoleAdminSeedDataProvider 仅在 TRA_SysUsers 为空时执行，会建
+        //   ② 种子 ThreeRoleAdminSeedDataProvider 仅在 TRA_SysUsers 为空时建
         //      admin / sysadmin / autadmin / audadmin 四个账号，密码取配置：
-        //      ThreeRoleAdmin:AdminPassword（admin 用）/ ThreeRoleAdmin:DefaultPassword（其余，缺省 123456）。
+        //      ThreeRoleAdmin:AdminPassword（admin 用）/ ThreeRoleAdmin:DefaultPassword（其余）。
+        //      2026-12-29 决策 A：admin 密码唯一真相源 = AdminPassword 配置，显式配置时每次启动
+        //      校验库内哈希并自愈（同 AccountAuth:AdminPassword）；界面改密须同步配置文件。
         //      ⇒ 本方案（D-P5-1 = A）不迁移旧 Users 表，登录凭据由此处产生。
-        //   ③ 默认密码策略 TRA_Pwd_MinLength=8 + 需大小写/数字，与缺省密码 123456 不匹配：
-        //      LoginAsync 不校验策略（能登录），但首次改密会被挡 ⇒ 部署时必须显式设置合规密码。
+        //   ③ 默认密码策略 TRA_Pwd_MinLength=8 + 需大小写/数字；CJPlug.Server/appsettings.json
+        //      已配置合规口令（AdminPassword=Admin@2026 / DefaultPassword=Plug@2026）。
         services.AddCJCoreThreeRoleAdmin();
 
         // ⚠ 兼容兜底：TRA 注册的 IPasswordHasher 只认 PBKDF2-HMAC-SHA256；

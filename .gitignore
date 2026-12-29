@@ -393,3 +393,7 @@ FodyWeavers.xsd
 /05.Release
 # D5.1=A（2026-11-30）：新 staging 根（纯产物，可重建）。旧 /05.Release 保留到 P3 物理删除后再清理
 /06.Staging
+/Data/main.db-shm
+/Data/main.db-wal
+/Data/main-elsa.db-wal
+/Data/main-elsa.db-shm
