@@ -1,4 +1,5 @@
 ﻿using CJ.Plug.Models.Job;
+using CJ.Plug.Models.LogModels;
 using CJ.Plug.Models.Plug;
 using CJ.Plug.Models.Shared;
 using Microsoft.AspNetCore.Mvc;
@@ -19,7 +20,24 @@ public static class PlugExecuteApi
         //统一使用PlugExecutionRequest进行执行
         api.MapPost("/executePlug", async (IPlugExecuteService service, PlugExecutionRequest? request) => await service.StartExecutePlug(request));
 
-        api.MapPost("/executeMcpTool", async (IPlugExecuteService service, [FromBody] CJ.Plug.Models.MCPTools.McpToolExecutionRequest request) => await service.ExecuteMcpTool(request));
+        // MCP 统一执行端点：异常必须带明确错误体（2026-12-31 修复，见《CJPlug流程活动描述符改直读库修复方案-20261231》）。
+        // 原先未处理异常直接冒 500，生产环境 UseExceptionHandler() + AddProblemDetails() 对无 Accept 的
+        // 调用方不保证写出 ex.Message（甚至空体）⇒ 上游 DynamicWorkflowTool 只能报「500 Internal Server Error」，
+        // 真因（如 ActivityNotFoundException: TextWriterPlug）被完全掩盖。这里兜成 500 + {"error": ex.Message}。
+        // ⚠ 不要在服务内部吞异常改回 200（不做假 200）。
+        api.MapPost("/executeMcpTool", async (IPlugExecuteService service, [FromBody] CJ.Plug.Models.MCPTools.McpToolExecutionRequest request) =>
+        {
+            try
+            {
+                var result = await service.ExecuteMcpTool(request);
+                return Results.Text(result ?? "", "text/plain; charset=utf-8");
+            }
+            catch (Exception ex)
+            {
+                CLog.Error($"ExecuteMcpTool 执行异常：{ex.Message}");
+                return Results.Json(new { error = ex.Message }, statusCode: StatusCodes.Status500InternalServerError);
+            }
+        });
 
         api.MapGet("/executionStatus/{workflowInstanceId}", async (IPlugExecuteService service, string workflowInstanceId) =>
         {

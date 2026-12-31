@@ -87,17 +87,32 @@ public class DynamicWorkflowTool
                 InputVariables = inputVariables,
             };
 
-            var response = await _dispatchClient.PostAsJsonAsync(
+            using var response = await _dispatchClient.PostAsJsonAsync(
                 "/api/plug/executeMcpTool", request, cancellationToken);
 
-            response.EnsureSuccessStatusCode();
-            var result = await response.Content.ReadAsStringAsync(cancellationToken);
+            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+
+            // 非 2xx 必须带响应体（2026-12-31；替代 EnsureSuccessStatusCode()）：
+            //   原先只抛「Response status code does not indicate success: 500 (Internal Server Error)」，
+            //   服务端 500 里 {"error":"触发流程执行失败…"} 被整个丢掉 ⇒ 对话只能看到 400/500 转述。
+            if (!response.IsSuccessStatusCode)
+            {
+                var detail = body.Length <= 1000 ? body : body[..1000] + "…";
+                return new CallToolResult
+                {
+                    Content = new List<ContentBlock>
+                    {
+                        new TextContentBlock { Text = $"Execution failed: HTTP {(int)response.StatusCode} {detail}" }
+                    },
+                    IsError = true
+                };
+            }
 
             return new CallToolResult
             {
                 Content = new List<ContentBlock>
                 {
-                    new TextContentBlock { Text = result }
+                    new TextContentBlock { Text = body }
                 }
             };
         }

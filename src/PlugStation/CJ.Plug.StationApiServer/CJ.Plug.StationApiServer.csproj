@@ -49,6 +49,19 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- 2026-12-31：保证构建 ApiServer 时同批重建 StationAgent 输出（开发仓回退探测依赖它，避免用旧 exe）；
+         ReferenceOutputAssembly=false：不引用程序集、不向 ApiServer 输出目录拷贝任何 Agent 文件。
+         部署载荷仍由 05.Build/pack/station-settingui.ps1 各自 publish 到 Agent\ 与 ApiServer\。 -->
+    <ProjectReference Include="..\CJ.Plug.StationAgent\CJ.Plug.StationAgent.csproj" ReferenceOutputAssembly="false" Private="false" />
+  </ItemGroup>
+  <Target Name="_RemoveCopiedStationAgentArtifacts" AfterTargets="CopyFilesToOutputDirectory">
+    <!-- 兜底：ProjectReference 设了 ReferenceOutputAssembly=false 后，SDK 仍会把引用 exe 工程的 apphost 三件套
+         (exe/deps.json/runtimeconfig.json) 拷进 ApiServer 输出目录（且缺 dll，属残缺拷贝），会把开发仓回退误命中到同目录。
+         仅删除本工程输出目录里的这三个副本；Agent 自己的 bin 输出不动。 -->
+    <Delete Files="$(OutDir)CJ.Plug.StationAgent.exe;$(OutDir)CJ.Plug.StationAgent.deps.json;$(OutDir)CJ.Plug.StationAgent.runtimeconfig.json" />
+  </Target>
+
+  <ItemGroup>
     <!--
       配置归一（2026-10-30）：共享输出目录里的 appsettings.json 归**唯一宿主 CJPlug.Server 独有**，
       本项目不再往那里写同名文件 —— 否则谁赢由构建顺序决定（历史上主服务因此连错 ../../main.db

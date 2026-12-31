@@ -288,12 +288,16 @@ public static class WebHostStartup
             o.EnvironmentName = builder.Environment.EnvironmentName;
             // 种子改由引擎在「结构迁移完成之后」触发：原来在 Program.cs 里 app.Run() 前直接跑，
             // 那时业务表还没建（引擎是 HostedService，Run 才启动）⇒ 全新库首次启动必然失败。
-            o.InitAction = (sp, ct) =>
+            o.InitAction = async (sp, ct) =>
             {
                 // 传进来的可能是根容器，而种子提供者会解析 Scoped 服务 ⇒ 必须自建 scope
                 //   （这正是原 SeedDataRunner 直接吃 app.Services 的既有缺陷）。
                 using var seedScope = sp.CreateScope();
-                return SeedDataRunner.RunAllAsync(seedScope.ServiceProvider, ct);
+                await SeedDataRunner.RunAllAsync(seedScope.ServiceProvider, ct);
+
+                // 独立应用「完整包」种子导入（M3）：仅环境变量 CJPLUG_APP_MODE=full 且 <DataRoot>/_seed/seed.json
+                // 存在时执行（普通站点零行为改变；幂等，见 AppSeedImporter）。
+                await CJ.Plug.HostWebServer.AppPublish.AppSeedImporter.TryImportAsync(seedScope.ServiceProvider, ct);
             };
         });
 
@@ -344,9 +348,17 @@ public static class WebHostStartup
         {
             o.ProductCode = CJ.Plug.HostWebServer.Licensing.PlugLicenseProfile.ProductCodeValue;
             o.DataRoot = configuration["Data:Root"] ?? string.Empty;
-            o.Enforcement = builder.Environment.IsDevelopment()
-                ? CJCore.Modules.License.LicenseEnforcementMode.WatermarkOnly
-                : CJCore.Modules.License.LicenseEnforcementMode.Restricted;
+            // M4（2026-12-31，G1）：独立应用「完整包」接了本地文件许可 ⇒ 未授权按 RefuseStart
+            // （业务路由 302 到 /license、API 503；登录/许可/健康检查/静态资源白名单仍放行）。
+            // 普通站点维持原口径：生产 Restricted（软着陆，禁止 RefuseStart——无许可现场会直接起不来）、
+            // 开发 WatermarkOnly。开关仍是壳注入的 CJPLUG_APP_MODE=full；未设 ⇒ 零回归。
+            var isAppMode = string.Equals(
+                Environment.GetEnvironmentVariable("CJPLUG_APP_MODE"), "full", StringComparison.OrdinalIgnoreCase);
+            o.Enforcement = isAppMode
+                ? CJCore.Modules.License.LicenseEnforcementMode.RefuseStart
+                : builder.Environment.IsDevelopment()
+                    ? CJCore.Modules.License.LicenseEnforcementMode.WatermarkOnly
+                    : CJCore.Modules.License.LicenseEnforcementMode.Restricted;
             o.GraceDays = 15;
             o.EnableHotReload = true;
             // 刻意不追加 /api/plug/executeMcpTool、/mainHub、/api/dispatch/*：

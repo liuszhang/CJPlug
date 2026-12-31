@@ -45,6 +45,9 @@ namespace CJ.Plug.ModuleConfig
             services.AddMCPToolsModuleServices();
             services.AddSkillsModuleServices();
 
+            // 独立应用发布（H1：流程 → 独立应用 zip）。《（进行中）CJPlug流程发布独立应用方案-20261231》
+            services.AddAppPublishModuleApiServices();
+
             // Guacamole 远程桌面模块
             services.AddGuacamoleUIPageServices();
 
@@ -152,6 +155,9 @@ namespace CJ.Plug.ModuleConfig
             app.AddToExternalModuleApi();
             app.AddMCPToolsApi();
             app.AddSkillsApi();
+
+            // 独立应用发布端点（/api/app-publish）
+            app.AddAppPublishModuleApi();
 
             // 审计管理模块API（端点保留，见 ConfigModuleApiServices 注释）
             app.AddAuditModuleApi();

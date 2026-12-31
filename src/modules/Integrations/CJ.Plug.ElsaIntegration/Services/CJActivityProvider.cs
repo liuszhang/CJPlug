@@ -1,8 +1,10 @@
 using CJ.Plug.Models.Plug;
-using CJ.Plug.Models.Shared;
+using CJCore.Modules.Data;
 using Elsa.Extensions;
 using Elsa.Workflows;
 using Elsa.Workflows.Models;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 // ⚠ 本文件所在命名空间链上有 CJ.Plug 这个**命名空间**，裸写 `Plug` 会被解析成命名空间（CS0118），
 //    所以用别名把实体类型钉死（原来靠 var 推断绕开了这个坑，改成显式声明后就绕不开了）。
@@ -12,45 +14,40 @@ namespace CJ.Plug.ElsaIntegration.Services
 {
     public class CJActivityProvider : IActivityProvider
     {
-        //private readonly IActivityFactory activityFactory;
-        private MainApiClient MainApiClient;
+        private readonly IServiceScopeFactory _scopeFactory;
 
-        public CJActivityProvider(MainApiClient mainApiClient)
+        public CJActivityProvider(IServiceScopeFactory scopeFactory)
         {
-            //this.activityFactory = activityFactory;
-            this.MainApiClient = mainApiClient;           
+            _scopeFactory = scopeFactory;
         }
 
         public async ValueTask<IEnumerable<ActivityDescriptor>> GetDescriptorsAsync(CancellationToken cancellationToken = default)
         {
-            // 启动期跳过自调用（2026-10-29，文档 K.8.4）：
-            //   合并成单进程/单端口后，本方法会被 Elsa 的启动任务链在 **Kestrel 开始监听之前**调用，
-            //   此时 HTTP 自调用必拿到 Connection refused —— 既拿不到插头，又会打完整 inner stack、
-            //   还白等超时（实测单次 4 秒 × 2 个地址）。
-            //   这与下面 catch 的降级结果**完全等价**（都返回空，Studio 带 Refresh=true 时会重取），
-            //   只是把"试了才知道失败"变成"明知不可能成功就不试"。
-            //   ⚠ 不要改成"等一会儿再取"：Elsa 的启动任务是一批**顺序执行**的（见下方原注释），
-            //     在这里阻塞会连带拖住 AdminUserInitializer。
-            if (!HostStartupSignal.IsStarted)
-            {
-                Console.WriteLine("[Elsa] 启动期跳过取插头（本进程尚未开始监听）：本次不提供 CJ 插头描述符，" +
-                                  "Studio 带 Refresh=true 请求时会重取");
-                return Array.Empty<ActivityDescriptor>();
-            }
-
+            // 直读 DataDbContext（2026-12-31 修复，见《CJPlug流程活动描述符改直读库修复方案-20261231》）：
+            //   原先走 MainApiClient.GetPlugs() → HTTP 自调用 GET /api/plug/getPlugs，而本方法会被 Elsa 的
+            //   启动任务链在 **Kestrel 开始监听之前**调用 ⇒ 自调用必 Connection refused，只能降级为空集，
+            //   等 Studio 带 Refresh=true 请求来才补注册。窗口期内（服务刚重启、没人开过流程编辑器）任何
+            //   工作流执行都会因引擎缺 CJ 活动描述符而 ActivityNotFoundException → 500。
+            //   改直读本地库后，启动期即可取到插头，不再依赖自调用；启动次序已实证：
+            //   CJCore 自动迁移 + 种子完成后 Elsa 才填充描述符，故「全新库首启 + 存量库重启」都能读到表。
             List<PlugEntity> AllPlugs;
             try
             {
-                // ⚠ 不要再用 .Result 同步阻塞取插头：它会抛 AggregateException，而 Elsa 的 tenant 启动任务是一批
-                //    **顺序执行**的（PopulateRegistriesStartupTask 只是其中一个），此处抛异常会把后续任务一起带崩
-                //    —— 包括 AdminUserInitializer（身份引导），实测症状为"引擎有管理员却永远种不上、登录
-                //    isAuthenticated:false、组件库首屏空白且不自愈"（2026-10-08 复现）。
-                //    ApiServer 晚于本服务就绪是常态（27 模块 + DB 迁移），所以这里**降级而不是抛**。
-                AllPlugs = await MainApiClient.GetPlugs(cancellationToken);
+                using var scope = _scopeFactory.CreateScope();
+                var db = scope.ServiceProvider.GetService<DataDbContext>();
+                if (db is null)
+                {
+                    Console.WriteLine("[Elsa] ⚠ CJActivityProvider 未取到 DataDbContext（宿主未注册数据底座），本次不提供 CJ 插头描述符");
+                    return Array.Empty<ActivityDescriptor>();
+                }
+
+                // 与旧 HTTP 路径等价：原 PlugManageService.GetAllPlugsAsync = Set<Plug>().Include(PlugVariables).ToListAsync()。
+                // 描述符只读 Plug 的标量列 + PlugSettingsJson（GetPlugSettings），不需要 PlugVariables ⇒ 不 Include + AsNoTracking。
+                AllPlugs = await db.Set<PlugEntity>().AsNoTracking().ToListAsync(cancellationToken);
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[Elsa] ⚠ CJActivityProvider 取插头失败，本次不提供 CJ 插头描述符（不影响引擎内置活动；" +
+                Console.WriteLine($"[Elsa] ⚠ CJActivityProvider 直读插头失败，本次不提供 CJ 插头描述符（不影响引擎内置活动；" +
                                   $"Studio 下次带 Refresh=true 请求时会自然重取）：{ex.Message}");
                 return Array.Empty<ActivityDescriptor>();
             }
@@ -60,7 +57,6 @@ namespace CJ.Plug.ElsaIntegration.Services
                 Console.WriteLine("[Elsa] ⚠ CJActivityProvider 取到的插头列表为 null，本次不提供 CJ 插头描述符");
                 return Array.Empty<ActivityDescriptor>();
             }
-            //AllPlugs.AddRange(MainApiClient.GetWorkflowsAsync().Result);
             //获取用户创建的源插头
             //var RootPlugs = AllPlugs.Where(t => t.IsRootPlug || t.IsSystemInitPlug || t.IsProcessToPlug).ToList();
             var RootPlugs = AllPlugs.Where(
@@ -75,7 +71,7 @@ namespace CJ.Plug.ElsaIntegration.Services
             {
                 Console.WriteLine($"{x.Name}(category:{x.Category})(type:{x.PlugTypeKey})(group:{x.GroupName})(show:{x.ShowInPlugLibrary})");
                 var fullTypeName = $"{x.Name}";
-                var outcomes = x.GetPlugSettings().GetSetting(PlugSettingKey.Outcomes.ToString());
+                var outcomes = x.GetPlugSettings()?.GetSetting(PlugSettingKey.Outcomes.ToString());
                 var ports = new List<Port>();
                 if (!string.IsNullOrEmpty(outcomes))
                 {
@@ -88,7 +84,7 @@ namespace CJ.Plug.ElsaIntegration.Services
                 
                 return new ActivityDescriptor
                 {
-                    TypeName =  x.PlugTypeKey ?? x.Name,
+                    TypeName =  x.PlugTypeKey ?? x.Name ?? string.Empty,
                     Name = $"{x.Name}",
                     Namespace = "CJ",
                     DisplayName = $"{x.Name}",

@@ -12,6 +12,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\AIModule\CJ.Plug.AI\CJ.Plug.AI.csproj" />
+    <ProjectReference Include="..\AppPublishModule\CJ.Plug.AppPublishApi\CJ.Plug.AppPublishApi.csproj" />
     <ProjectReference Include="..\AuditModule\CJ.Plug.AuditApi\CJ.Plug.AuditApi.csproj" />
     <ProjectReference Include="..\FileManageModule\CJ.Plug.FileManage\CJ.Plug.FileManage.csproj" />
     <ProjectReference Include="..\HomeModule\CJ.Plug.HomePage\CJ.Plug.HomePage.csproj" />

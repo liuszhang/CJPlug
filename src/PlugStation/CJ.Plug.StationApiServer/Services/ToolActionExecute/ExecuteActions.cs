@@ -117,7 +117,7 @@ namespace CJ.Plug_Aspire.StationApiService.Services.ToolActionExecute
 
         /// <summary>
         /// 解析 StationAgent 可执行文件位置（兼容 SDK 同目录输出与 InstallService 的 Agent/ 兄弟目录布局）。
-        /// 优先级：显式环境变量 → 同目录 → ../Agent/ → ../StationAgent/；环境变量命中但文件不存在时直接报错，不静默回落。
+        /// 优先级：显式环境变量 → 同目录 → ../Agent/ → ../StationAgent/ → 开发仓兄弟工程输出；环境变量命中但文件不存在时直接报错，不静默回落。
         /// </summary>
         private static string ResolveStationAgentExecutable()
         {
@@ -132,12 +132,15 @@ namespace CJ.Plug_Aspire.StationApiService.Services.ToolActionExecute
             }
 
             var baseDirectory = AppDomain.CurrentDomain.BaseDirectory;
-            var candidates = new[]
+            var candidates = new List<string>
             {
                 Path.Combine(baseDirectory, exeName),
                 Path.GetFullPath(Path.Combine(baseDirectory, "..", "Agent", exeName)),
                 Path.GetFullPath(Path.Combine(baseDirectory, "..", "StationAgent", exeName))
             };
+            // 4) 开发仓回退（2026-12-31）：本机开发态从 .../CJ.Plug.StationApiServer/bin/<Cfg>/<tfm>/ 直接启动时，
+            //    输出目录旁没有 Agent/ 或 StationAgent/；逐级向上探测兄弟工程输出。
+            candidates.AddRange(BuildDevRepoCandidates(baseDirectory, exeName));
 
             foreach (var candidate in candidates)
             {
@@ -146,6 +149,35 @@ namespace CJ.Plug_Aspire.StationApiService.Services.ToolActionExecute
 
             throw new FileNotFoundException(
                 $"找不到 StationAgent 可执行文件 ({exeName})，已探测: {string.Join(" | ", candidates)}");
+        }
+
+        /// <summary>
+        /// 开发仓回退候选：自 <paramref name="baseDirectory"/> 逐级向上，在祖先目录探测兄弟工程输出
+        /// <c>&lt;祖先&gt;\CJ.Plug.StationAgent\bin\&lt;Cfg&gt;\&lt;tfm&gt;\CJ.Plug.StationAgent.exe</c>。
+        /// 当前输出目录符合 <c>bin\&lt;Cfg&gt;\&lt;tfm&gt;</c> 约定时只试当前 Cfg；否则 Release / Debug 各试一次。
+        /// 仅作生产三级探测（env → 同目录 → ../Agent → ../StationAgent）全部落空后的最后兜底，不参与部署布局。
+        /// </summary>
+        private static IEnumerable<string> BuildDevRepoCandidates(string baseDirectory, string exeName)
+        {
+            var dir = new DirectoryInfo(
+                Path.GetFullPath(baseDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+            var tfm = dir.Name;
+
+            var binDir = dir.Parent?.Parent;
+            var configs = binDir != null && binDir.Name.Equals("bin", StringComparison.OrdinalIgnoreCase)
+                ? new[] { dir.Parent!.Name }
+                : new[] { "Release", "Debug" };
+
+            const int maxAncestorLevels = 8;
+            var level = 0;
+            for (var ancestor = dir.Parent; ancestor != null && level < maxAncestorLevels; ancestor = ancestor.Parent, level++)
+            {
+                foreach (var cfg in configs)
+                {
+                    yield return Path.GetFullPath(
+                        Path.Combine(ancestor.FullName, "CJ.Plug.StationAgent", "bin", cfg, tfm, exeName));
+                }
+            }
         }
     }
 }

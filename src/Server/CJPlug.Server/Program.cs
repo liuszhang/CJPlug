@@ -59,6 +59,17 @@ Console.InputEncoding = Encoding.UTF8;
 // http://localhost:5066 也会被送进代理并拿到 502。幂等，重复调用无害。
 LoopbackProxyBypass.Apply();
 
+// ── M3-4（2026-12-31）：独立应用「完整包」文件资产根随包走 ─────────────────────
+// 壳启动本机宿主时注入 CJPLUG_FILE_ROOT=<包根>\Data\FileServer ⇒ 覆盖 GlobalData 的进程级文件根
+// （PDZsRootPath / ToolsRootPath / PlugsRootPath 都是它的派生属性，读时即时计算）。
+// ⚠ 未设该环境变量 ⇒ 完全不改（普通站点仍用 GlobalData 原值 C://tmp//FileServer，零回归）。
+var overriddenFileRoot = Environment.GetEnvironmentVariable("CJPLUG_FILE_ROOT");
+if (!string.IsNullOrWhiteSpace(overriddenFileRoot))
+{
+    CJ.Plug.Models.Shared.GlobalData.MainFileServerPathRoot = overriddenFileRoot.Trim();
+    Console.WriteLine($"[CJPLUG_FILE_ROOT] MainFileServerPathRoot -> {CJ.Plug.Models.Shared.GlobalData.MainFileServerPathRoot}");
+}
+
 // 清除 VS 调试器注入的缺失程序集，避免 Hosting startup assembly exception
 var hostingAssemblies = Environment.GetEnvironmentVariable("ASPNETCORE_HOSTINGSTARTUPASSEMBLIES");
 if (!string.IsNullOrEmpty(hostingAssemblies))
@@ -510,6 +521,13 @@ app.UseInternalApiKeyGate(
 
 // 必须先调用 UseRouting
 app.UseRouting();
+
+// ── M2-C（2026-12-31）：独立应用「完整包」应用模式路由白名单（C1 只留执行面）──────
+//   环境变量 CJPLUG_APP_MODE=full 开启（壳启动本机宿主时注入）；未设 ⇒ 不挂载（全量站，零回归）。
+//   白名单外一律 404（不是 403）；只拦路径，不做 DI 模块裁剪（已确认方案，见方案 §11 M2-A 提议）。
+app.UseAppModeRouteGate(
+    app.Configuration["CJPLUG_APP_MODE"],
+    app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("AppModeRouteGate"));
 
 // ── P7.1b-B-3：业务 API 的模块启停门控（2026-10-30）────────────────────
 //   关掉模块后，其业务 API 也应拒绝（此前只有菜单/页面消失，API 仍可裸调）。

@@ -1,0 +1,133 @@
+@using System.Net.Http.Json
+@using CJ.Plug.Models.AppPublish
+@using CJ.Plug.Models.Shared
+@using CJ.Plug.Models.PlugProcess
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+
+@* H1：《（进行中）CJPlug流程发布独立应用方案-20261231》流程管理列表「发布为独立应用」弹窗。
+   M1 仅开放轻量包（lite，D1=A 纯瘦客户端）；完整包（full，B2 闭包裁剪）M2 起开放。 *@
+<MudDialog>
+    <DialogContent>
+        <MudText Typo="Typo.body2" Class="mb-3">将流程「@Process?.Name」发布为独立应用（zip）。</MudText>
+        <MudTextField T="string" @bind-Value="_appName" Label="应用名称" Variant="Variant.Outlined" Margin="Margin.Dense" />
+        <MudTextField T="string" @bind-Value="_version" Label="版本" Variant="Variant.Outlined" Margin="Margin.Dense" />
+
+        <MudRadioGroup T="string" @bind-Value="_mode">
+            <MudRadio T="string" Value="@AppPackageModes.Lite">轻量包（连服务端引擎，纯瘦客户端）</MudRadio>
+            <MudRadio T="string" Value="@AppPackageModes.Full">完整包（脱机，自带引擎）</MudRadio>
+        </MudRadioGroup>
+
+        @if (_mode == AppPackageModes.Lite)
+        {
+            <MudTextField T="string" @bind-Value="_serviceUrl" Label="服务端地址（留空 = 当前站点）"
+                          Placeholder="@GlobalData.MainApiServer" Variant="Variant.Outlined" Margin="Margin.Dense" />
+        }
+        @if (_mode == AppPackageModes.Full)
+        {
+            <MudTextField T="string" @bind-Value="_adminPassword" Label="初始管理员密码（至少 8 位，含大写/小写/数字）"
+                          InputType="InputType.Password" Variant="Variant.Outlined" Margin="Margin.Dense" />
+        }
+
+        <MudTextField T="string" @bind-Value="_outputDir" Label="输出目录（留空 = 数据根\AppPublish）"
+                      Variant="Variant.Outlined" Margin="Margin.Dense" />
+
+        @if (_busy)
+        {
+            <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mt-3" />
+        }
+        @if (!string.IsNullOrEmpty(_error))
+        {
+            <MudAlert Severity="Severity.Error" Dense="true" Class="mt-3">@_error</MudAlert>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" Disabled="@_busy">取消</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="PublishAsync" Disabled="@_busy">发布</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter] public Process Process { get; set; } = default!;
+
+    private string _appName = string.Empty;
+    private string _version = "1.0.0";
+    private string _mode = AppPackageModes.Lite;
+    private string? _serviceUrl;
+    private string? _outputDir;
+    private string? _adminPassword;
+    private bool _busy;
+    private string? _error;
+
+    protected override void OnInitialized()
+    {
+        _appName = Process?.Name ?? "应用";
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private async Task PublishAsync()
+    {
+        if (_busy) return;
+        _busy = true;
+        _error = null;
+        StateHasChanged();
+        try
+        {
+            if (_mode == AppPackageModes.Full && !IsAdminPasswordValid(_adminPassword))
+            {
+                _error = "完整包必须填写初始管理员密码（至少 8 位，且同时含大写、小写、数字）。";
+                return;
+            }
+
+            var request = new AppPublishRequest
+            {
+                ProcessId = Process?.Id ?? 0,
+                Mode = _mode,
+                AppName = _appName,
+                Version = _version,
+                ServiceUrl = _serviceUrl,
+                OutputDir = _outputDir,
+                InitialAdminPassword = _mode == AppPackageModes.Full ? _adminPassword : null,
+            };
+
+            var response = await Http.PostAsJsonAsync($"{GlobalData.MainApiServer}/api/app-publish", request);
+            if (!response.IsSuccessStatusCode)
+            {
+                _error = $"发布请求失败：HTTP {(int)response.StatusCode}";
+                return;
+            }
+
+            var result = await response.Content.ReadFromJsonAsync<AppPublishResult>();
+            if (result == null)
+            {
+                _error = "发布接口返回为空";
+                return;
+            }
+            if (!result.Success)
+            {
+                _error = result.Message ?? "发布失败";
+                return;
+            }
+
+            Snackbar.Add($"发布成功：{result.ZipPath}", Severity.Success);
+            MudDialog.Close(DialogResult.Ok(result));
+        }
+        catch (Exception ex)
+        {
+            _error = "发布异常：" + ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+            StateHasChanged();
+        }
+    }
+
+    /// <summary>与后端 AppPublishService.IsAdminPasswordValid 同口径（>=8 位 + 大小写 + 数字）。</summary>
+    private static bool IsAdminPasswordValid(string? password)
+        => !string.IsNullOrEmpty(password) && password.Length >= 8
+           && password.Any(char.IsUpper) && password.Any(char.IsLower) && password.Any(char.IsDigit);
+}

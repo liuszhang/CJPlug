@@ -4,6 +4,7 @@
 @attribute [CJCore.Framework.Abstractions.ModuleAccess("plug-process-manage", "*")]
 
 @using CJ.Plug.Models.MCPTools
+@using CJ.Plug.Models.AppPublish
 @using CJ.Plug.Models.Plug
 @using CJ.Plug.Models.PlugProcess
 @using CJ.Plug.ProcessManage.Dialogs
@@ -61,6 +62,7 @@
                 <MudButton OnClick="@(() => PublishToMarket(selectedItemNow))" Disabled="selectedItemNow == null" Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Restore">发布到市场</MudButton>
                 <MudButton OnClick="@(() => PublishToMCPServer(selectedItemNow))" Disabled="selectedItemNow == null" Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Restore">发布为MCP Tool</MudButton>
                 <MudButton OnClick="@(() => PublishToMCPServer(selectedItemNow))" Disabled="selectedItemNow == null" Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Restore">发布为Skill</MudButton>
+                <MudButton OnClick="@(() => PublishApp(selectedItemNow))" Disabled="selectedItemNow == null" Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.CloudUpload">发布为独立应用</MudButton>
                 @* <MudButton OnClick="TestElsa" Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Restore">测试ElsaApi</MudButton> *@
             </MudStack>
             <MudSpacer></MudSpacer>
@@ -448,6 +450,34 @@
                 { x => x.EntryVariables, item.PlugVariables }
             };
             await DialogService.ShowAsync<PublishSuccessDialog>("发布成功", successParams);
+        }
+        StateHasChanged();
+    }
+
+    /// <summary>
+    /// 发布为独立应用（H1）。
+    /// 《（进行中）CJPlug流程发布独立应用方案-20261231》：M1 仅轻量包（lite）。
+    /// ⚠ 该行实参类型必须为 Process（MudTable T="Process"），不能是基类 Plug —— 弹窗参数按 Process 接收。
+    /// </summary>
+    private async Task PublishApp(Plug? item)
+    {
+        if (item == null)
+        {
+            Snackbar.Add("请选择一条数据发布。");
+            return;
+        }
+        if (item is not Process process)
+        {
+            Snackbar.Add("仅流程（Process）可以发布为独立应用。", Severity.Warning);
+            return;
+        }
+
+        var parameters = new DialogParameters<PublishAppDialog> { { x => x.Process, process } };
+        var dialog = await DialogService.ShowAsync<PublishAppDialog>("发布为独立应用", parameters);
+        var result = await dialog.Result;
+        if (!result.Canceled && result.Data is AppPublishResult publishResult && publishResult.Success)
+        {
+            Snackbar.Add($"发布成功：{publishResult.ZipPath}", Severity.Success);
         }
         StateHasChanged();
     }
